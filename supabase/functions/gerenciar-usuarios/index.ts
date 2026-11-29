@@ -15,6 +15,7 @@ const json = (body: unknown, status = 200) =>
   });
 
 const usernamePattern = /^[a-z0-9][a-z0-9._-]{2,29}$/;
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const emailFor = (username: string) => `${username}@usuarios.omega.invalid`;
 
 Deno.serve(async (req: Request) => {
@@ -54,12 +55,16 @@ Deno.serve(async (req: Request) => {
 
   if (callerError) return json({ error: "Não foi possível validar as permissões." }, 500);
   if (!caller?.ativo || !caller.pode_gerenciar_usuarios) {
-    return json({ error: "Apenas Marcos ou outro administrador ativo pode gerenciar usuários." }, 403);
+    return json({ error: "Apenas um administrador ativo pode gerenciar usuários." }, 403);
   }
 
   let body: Record<string, unknown>;
   try {
-    body = await req.json();
+    const parsed: unknown = await req.json();
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return json({ error: "Corpo da solicitação inválido." }, 400);
+    }
+    body = parsed as Record<string, unknown>;
   } catch {
     return json({ error: "Corpo da solicitação inválido." }, 400);
   }
@@ -98,8 +103,45 @@ Deno.serve(async (req: Request) => {
     if (name.length < 2 || name.length > 100) return json({ error: "Informe o nome completo do funcionário." }, 400);
     if (password.length < 8 || password.length > 128) return json({ error: "A senha inicial deve ter pelo menos 8 caracteres." }, 400);
 
-    const { data: existing } = await admin.from("omega_acessos").select("user_id").eq("usuario", username).maybeSingle();
+    const { data: existing, error: existingError } = await admin
+      .from("omega_acessos")
+      .select("user_id")
+      .eq("usuario", username)
+      .maybeSingle();
+    if (existingError) return json({ error: "Não foi possível verificar se o nome de usuário já existe." }, 500);
     if (existing) return json({ error: "Esse nome de usuário já está em uso." }, 409);
+
+    // Reutiliza um perfil de mecânico existente com o mesmo nome, se ainda não tiver conta.
+    // Isso evita duplicar pessoas que já aparecem na equipe/histórico do sistema.
+    const { data: matchingMechanics, error: mechanicLookupError } = await admin
+      .from("mecanicos")
+      .select("id, nome")
+      .eq("nome", name)
+      .limit(2);
+    if (mechanicLookupError) return json({ error: "Não foi possível verificar o cadastro do funcionário." }, 500);
+    if ((matchingMechanics ?? []).length > 1) {
+      return json({ error: "Há mais de um perfil com esse nome. Corrija os cadastros duplicados antes de criar o acesso." }, 409);
+    }
+
+    let mechanicId: string;
+    let createdMechanic = false;
+    if (matchingMechanics?.length === 1) {
+      mechanicId = matchingMechanics[0].id;
+      const { data: linked, error: linkedError } = await admin
+        .from("omega_acessos")
+        .select("user_id")
+        .eq("mecanico_id", mechanicId)
+        .maybeSingle();
+      if (linkedError) return json({ error: "Não foi possível verificar se o perfil já possui uma conta." }, 500);
+      if (linked) return json({ error: "Esse perfil já está vinculado a uma conta. Use outro perfil ou confira a lista de usuários." }, 409);
+    } else {
+      mechanicId = crypto.randomUUID();
+      const { error: mechanicError } = await admin.from("mecanicos").insert({ id: mechanicId, nome: name });
+      if (mechanicError) {
+        return json({ error: "Não foi possível criar o cadastro do funcionário. Confira os campos obrigatórios da tabela de mecânicos." }, 500);
+      }
+      createdMechanic = true;
+    }
 
     const { data: created, error: createError } = await admin.auth.admin.createUser({
       email: emailFor(username),
@@ -108,14 +150,13 @@ Deno.serve(async (req: Request) => {
       user_metadata: {},
     });
     if (createError || !created.user) {
-      return json({ error: createError?.message ?? "Não foi possível criar a conta." }, 400);
-    }
-
-    const mechanicId = crypto.randomUUID();
-    const { error: mechanicError } = await admin.from("mecanicos").insert({ id: mechanicId, nome: name });
-    if (mechanicError) {
-      await admin.auth.admin.deleteUser(created.user.id);
-      return json({ error: "A conta foi iniciada, mas não foi possível criar o cadastro do funcionário. Tente novamente." }, 500);
+      if (createdMechanic) await admin.from("mecanicos").delete().eq("id", mechanicId);
+      const duplicate = /already|registered|exists|duplicate/i.test(createError?.message ?? "");
+      return json({
+        error: duplicate
+          ? "Esse nome de usuário já está cadastrado no serviço de autenticação."
+          : "Não foi possível criar a conta. Confira as regras de senha do Supabase.",
+      }, duplicate ? 409 : 400);
     }
 
     const { error: accessError } = await admin.from("omega_acessos").insert({
@@ -126,9 +167,14 @@ Deno.serve(async (req: Request) => {
       ativo: true,
     });
     if (accessError) {
-      await admin.from("mecanicos").delete().eq("id", mechanicId);
+      if (createdMechanic) await admin.from("mecanicos").delete().eq("id", mechanicId);
       await admin.auth.admin.deleteUser(created.user.id);
-      return json({ error: "Não foi possível vincular o acesso ao funcionário. Nenhuma conta parcial foi mantida." }, 500);
+      const duplicate = accessError.code === "23505";
+      return json({
+        error: duplicate
+          ? "O nome de usuário ou o perfil já foi vinculado a outra conta. Atualize a lista e tente novamente."
+          : "Não foi possível vincular o acesso ao funcionário. A conta parcial foi revertida.",
+      }, duplicate ? 409 : 500);
     }
 
     return json({ success: true, user_id: created.user.id, username });
@@ -137,7 +183,7 @@ Deno.serve(async (req: Request) => {
   if (action === "set_active") {
     const userId = String(body.user_id ?? "");
     const active = body.active;
-    if (!/^[0-9a-f-]{36}$/i.test(userId) || typeof active !== "boolean") {
+    if (!uuidPattern.test(userId) || typeof active !== "boolean") {
       return json({ error: "Informe o usuário e o estado desejado." }, 400);
     }
     if (userId === authData.user.id && !active) {
@@ -171,7 +217,7 @@ Deno.serve(async (req: Request) => {
   if (action === "reset_password") {
     const userId = String(body.user_id ?? "");
     const password = String(body.password ?? "");
-    if (!/^[0-9a-f-]{36}$/i.test(userId) || password.length < 8 || password.length > 128) {
+    if (!uuidPattern.test(userId) || password.length < 8 || password.length > 128) {
       return json({ error: "Informe o usuário e uma nova senha com pelo menos 8 caracteres." }, 400);
     }
     const { data: target, error: targetError } = await admin
@@ -183,7 +229,7 @@ Deno.serve(async (req: Request) => {
     if (!target) return json({ error: "Usuário não encontrado." }, 404);
 
     const { error } = await admin.auth.admin.updateUserById(userId, { password });
-    if (error) return json({ error: "Não foi possível redefinir a senha." }, 400);
+    if (error) return json({ error: "Não foi possível redefinir a senha. Confira as regras de senha do Supabase." }, 400);
     return json({ success: true });
   }
 
