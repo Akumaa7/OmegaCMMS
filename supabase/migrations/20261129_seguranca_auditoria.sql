@@ -90,12 +90,22 @@ FOR ALL TO authenticated
 USING (public.omega_usuario_ativo())
 WITH CHECK (public.omega_usuario_ativo());
 
+-- Todos os usuários ativos podem consultar a equipe, mas somente administradores
+-- podem criar/alterar/excluir perfis. O vínculo de identidade vem de omega_acessos.
 DROP POLICY IF EXISTS omega_usuarios_ativos ON public.mecanicos;
-CREATE POLICY omega_usuarios_ativos
+DROP POLICY IF EXISTS omega_mecanicos_leitura_ativos ON public.mecanicos;
+DROP POLICY IF EXISTS omega_mecanicos_administra ON public.mecanicos;
+
+CREATE POLICY omega_mecanicos_leitura_ativos
+ON public.mecanicos
+FOR SELECT TO authenticated
+USING (public.omega_usuario_ativo());
+
+CREATE POLICY omega_mecanicos_administra
 ON public.mecanicos
 FOR ALL TO authenticated
-USING (public.omega_usuario_ativo())
-WITH CHECK (public.omega_usuario_ativo());
+USING (public.omega_pode_gerenciar_usuarios())
+WITH CHECK (public.omega_pode_gerenciar_usuarios());
 
 DROP POLICY IF EXISTS omega_usuarios_ativos ON public.ordens_servico;
 CREATE POLICY omega_usuarios_ativos
