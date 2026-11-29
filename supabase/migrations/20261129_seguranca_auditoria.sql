@@ -224,7 +224,7 @@ BEGIN
 
   RETURN NEW;
 END;
-$;
+$$;
 
 -- A função é executada pelos triggers; clientes não precisam chamá-la diretamente.
 REVOKE ALL ON FUNCTION omega_private.omega_registrar_auditoria() FROM PUBLIC;
