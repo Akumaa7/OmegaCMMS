@@ -95,11 +95,10 @@ Leitura deve ser exclusiva de administradores ativos. Escrita deve ocorrer por t
 ### Conta Marcos
 
 - Perfil em `mecanicos`: nome Marcos.
-- UUID Auth conferido: `f8d06b56-027b-412d-a814-29d6878653a0`.
-- UUID do perfil mecânico: `565058c5-fc88-4c92-8250-bd7421e64cac`.
+- A conta Auth está vinculada ao perfil Marcos; consulte os UUIDs diretamente no Supabase quando necessários, sem registrá-los no repositório.
 - Usuário: `marcos`.
 - `pode_gerenciar_usuarios = true`, `ativo = true`.
-- E-mail sintético: `marcos@usuarios.omega.invalid`.
+- E-mail sintético segue o padrão `marcos@usuarios.omega.invalid`; não é endereço de contato.
 - Não guardar senha neste arquivo.
 
 ## 7. O que já foi implementado no frontend (branch de desenvolvimento)
