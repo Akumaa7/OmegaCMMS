@@ -32,6 +32,9 @@ ALTER TABLE public.ordens_servico
 COMMENT ON COLUMN public.ordens_servico.criado_por IS
   'UUID Auth de quem abriu originalmente a OS. NULL identifica OS legadas sem autoria recuperável.';
 
+CREATE INDEX IF NOT EXISTS ordens_servico_criado_por_idx
+  ON public.ordens_servico (criado_por);
+
 -- A autoria vem sempre da sessão validada pelo Supabase, nunca do formulário.
 -- Em UPDATE, o valor original é preservado para impedir transferência da autoria.
 CREATE OR REPLACE FUNCTION omega_private.omega_os_definir_criador()
