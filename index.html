@@ -501,6 +501,7 @@ function app(anim,em){
 function paintHead(){const n=$('#nav');if(!n)return;
  const tabs=[['vei','Veículos'],['os','Ordens'],['pn','Painel'],['eq','Equipe']];
  n.innerHTML=`<nav>${tabs.map(t=>`<button ${view.tab===t[0]?'aria-current="page"':''} data-a="go" data-p="${t[0]}">${t[1]}</button>`).join('')}</nav>`
+}
 function renderMain(anim){const M=$('#main');if(!M)return;M.className=anim?'in':'';
  M.innerHTML=view.tab==='vei'?(view.id?veiDet():veiLista()):view.tab==='os'?osLista():view.tab==='pn'?painel():equipe()}
 
