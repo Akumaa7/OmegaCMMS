@@ -26,9 +26,14 @@
 
 BEGIN;
 
+-- Funções privilegiadas ficam em schema não exposto pela API.
+CREATE SCHEMA IF NOT EXISTS omega_private;
+REVOKE ALL ON SCHEMA omega_private FROM PUBLIC, anon, authenticated;
+GRANT USAGE ON SCHEMA omega_private TO authenticated;
+
 -- 1) Função interna: verifica se o usuário autenticado tem acesso ativo.
 -- SECURITY DEFINER permite consultar omega_acessos sem recursão de RLS.
-CREATE OR REPLACE FUNCTION public.omega_usuario_ativo()
+CREATE OR REPLACE FUNCTION omega_private.omega_usuario_ativo()
 RETURNS boolean
 LANGUAGE sql
 STABLE
@@ -45,7 +50,7 @@ AS $$
 $$;
 
 -- 2) Função interna: verifica se o usuário ativo pode gerenciar contas.
-CREATE OR REPLACE FUNCTION public.omega_pode_gerenciar_usuarios()
+CREATE OR REPLACE FUNCTION omega_private.omega_pode_gerenciar_usuarios()
 RETURNS boolean
 LANGUAGE sql
 STABLE
@@ -63,10 +68,10 @@ AS $$
 $$;
 
 -- As funções só precisam ser chamadas pelas políticas de usuários autenticados.
-REVOKE ALL ON FUNCTION public.omega_usuario_ativo() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.omega_pode_gerenciar_usuarios() FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.omega_usuario_ativo() TO authenticated;
-GRANT EXECUTE ON FUNCTION public.omega_pode_gerenciar_usuarios() TO authenticated;
+REVOKE ALL ON FUNCTION omega_private.omega_usuario_ativo() FROM PUBLIC;
+REVOKE ALL ON FUNCTION omega_private.omega_pode_gerenciar_usuarios() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION omega_private.omega_usuario_ativo() TO authenticated;
+GRANT EXECUTE ON FUNCTION omega_private.omega_pode_gerenciar_usuarios() TO authenticated;
 
 -- 3) Remove as políticas antigas conhecidas e cria políticas de usuário ativo.
 DROP POLICY IF EXISTS logados ON public.anexos;
@@ -80,15 +85,15 @@ DROP POLICY IF EXISTS omega_usuarios_ativos ON public.anexos;
 CREATE POLICY omega_usuarios_ativos
 ON public.anexos
 FOR ALL TO authenticated
-USING (public.omega_usuario_ativo())
-WITH CHECK (public.omega_usuario_ativo());
+USING (omega_private.omega_usuario_ativo())
+WITH CHECK (omega_private.omega_usuario_ativo());
 
 DROP POLICY IF EXISTS omega_usuarios_ativos ON public.categorias;
 CREATE POLICY omega_usuarios_ativos
 ON public.categorias
 FOR ALL TO authenticated
-USING (public.omega_usuario_ativo())
-WITH CHECK (public.omega_usuario_ativo());
+USING (omega_private.omega_usuario_ativo())
+WITH CHECK (omega_private.omega_usuario_ativo());
 
 -- Todos os usuários ativos podem consultar a equipe, mas somente administradores
 -- podem criar/alterar/excluir perfis. O vínculo de identidade vem de omega_acessos.
@@ -99,34 +104,34 @@ DROP POLICY IF EXISTS omega_mecanicos_administra ON public.mecanicos;
 CREATE POLICY omega_mecanicos_leitura_ativos
 ON public.mecanicos
 FOR SELECT TO authenticated
-USING (public.omega_usuario_ativo());
+USING (omega_private.omega_usuario_ativo());
 
 CREATE POLICY omega_mecanicos_administra
 ON public.mecanicos
 FOR ALL TO authenticated
-USING (public.omega_pode_gerenciar_usuarios())
-WITH CHECK (public.omega_pode_gerenciar_usuarios());
+USING (omega_private.omega_pode_gerenciar_usuarios())
+WITH CHECK (omega_private.omega_pode_gerenciar_usuarios());
 
 DROP POLICY IF EXISTS omega_usuarios_ativos ON public.ordens_servico;
 CREATE POLICY omega_usuarios_ativos
 ON public.ordens_servico
 FOR ALL TO authenticated
-USING (public.omega_usuario_ativo())
-WITH CHECK (public.omega_usuario_ativo());
+USING (omega_private.omega_usuario_ativo())
+WITH CHECK (omega_private.omega_usuario_ativo());
 
 DROP POLICY IF EXISTS omega_usuarios_ativos ON public.revisoes;
 CREATE POLICY omega_usuarios_ativos
 ON public.revisoes
 FOR ALL TO authenticated
-USING (public.omega_usuario_ativo())
-WITH CHECK (public.omega_usuario_ativo());
+USING (omega_private.omega_usuario_ativo())
+WITH CHECK (omega_private.omega_usuario_ativo());
 
 DROP POLICY IF EXISTS omega_usuarios_ativos ON public.veiculos;
 CREATE POLICY omega_usuarios_ativos
 ON public.veiculos
 FOR ALL TO authenticated
-USING (public.omega_usuario_ativo())
-WITH CHECK (public.omega_usuario_ativo());
+USING (omega_private.omega_usuario_ativo())
+WITH CHECK (omega_private.omega_usuario_ativo());
 
 -- 4) omega_acessos: usuário consulta somente o próprio vínculo.
 -- Não criamos políticas de INSERT/UPDATE/DELETE para clientes.
@@ -144,11 +149,11 @@ DROP POLICY IF EXISTS omega_auditoria_leitura_autenticados ON public.omega_audit
 CREATE POLICY omega_auditoria_leitura_administradores
 ON public.omega_auditoria
 FOR SELECT TO authenticated
-USING (public.omega_pode_gerenciar_usuarios());
+USING (omega_private.omega_pode_gerenciar_usuarios());
 
 -- 6) Função de auditoria automática.
 -- O ator vem de auth.uid(); não é recebido do navegador.
-CREATE OR REPLACE FUNCTION public.omega_registrar_auditoria()
+CREATE OR REPLACE FUNCTION omega_private.omega_registrar_auditoria()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -176,6 +181,13 @@ BEGIN
   END IF;
 
   v_registro_id := v_registro ->> 'id';
+
+  -- Escritas via service_role não carregam auth.uid(). A Edge Function registra
+  -- essas ações explicitamente com o ator validado; não gravar ator vazio.
+  IF auth.uid() IS NULL THEN
+    IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+    RETURN NEW;
+  END IF;
 
   SELECT oa.usuario, m.nome
     INTO v_ator_usuario, v_ator_nome
@@ -215,38 +227,38 @@ END;
 $;
 
 -- A função é executada pelos triggers; clientes não precisam chamá-la diretamente.
-REVOKE ALL ON FUNCTION public.omega_registrar_auditoria() FROM PUBLIC;
+REVOKE ALL ON FUNCTION omega_private.omega_registrar_auditoria() FROM PUBLIC;
 
 -- 7) Instala um gatilho por tabela operacional.
 DROP TRIGGER IF EXISTS omega_auditoria_anexos ON public.anexos;
 CREATE TRIGGER omega_auditoria_anexos
 AFTER INSERT OR UPDATE OR DELETE ON public.anexos
-FOR EACH ROW EXECUTE FUNCTION public.omega_registrar_auditoria();
+FOR EACH ROW EXECUTE FUNCTION omega_private.omega_registrar_auditoria();
 
 DROP TRIGGER IF EXISTS omega_auditoria_categorias ON public.categorias;
 CREATE TRIGGER omega_auditoria_categorias
 AFTER INSERT OR UPDATE OR DELETE ON public.categorias
-FOR EACH ROW EXECUTE FUNCTION public.omega_registrar_auditoria();
+FOR EACH ROW EXECUTE FUNCTION omega_private.omega_registrar_auditoria();
 
 DROP TRIGGER IF EXISTS omega_auditoria_mecanicos ON public.mecanicos;
 CREATE TRIGGER omega_auditoria_mecanicos
 AFTER INSERT OR UPDATE OR DELETE ON public.mecanicos
-FOR EACH ROW EXECUTE FUNCTION public.omega_registrar_auditoria();
+FOR EACH ROW EXECUTE FUNCTION omega_private.omega_registrar_auditoria();
 
 DROP TRIGGER IF EXISTS omega_auditoria_ordens_servico ON public.ordens_servico;
 CREATE TRIGGER omega_auditoria_ordens_servico
 AFTER INSERT OR UPDATE OR DELETE ON public.ordens_servico
-FOR EACH ROW EXECUTE FUNCTION public.omega_registrar_auditoria();
+FOR EACH ROW EXECUTE FUNCTION omega_private.omega_registrar_auditoria();
 
 DROP TRIGGER IF EXISTS omega_auditoria_revisoes ON public.revisoes;
 CREATE TRIGGER omega_auditoria_revisoes
 AFTER INSERT OR UPDATE OR DELETE ON public.revisoes
-FOR EACH ROW EXECUTE FUNCTION public.omega_registrar_auditoria();
+FOR EACH ROW EXECUTE FUNCTION omega_private.omega_registrar_auditoria();
 
 DROP TRIGGER IF EXISTS omega_auditoria_veiculos ON public.veiculos;
 CREATE TRIGGER omega_auditoria_veiculos
 AFTER INSERT OR UPDATE OR DELETE ON public.veiculos
-FOR EACH ROW EXECUTE FUNCTION public.omega_registrar_auditoria();
+FOR EACH ROW EXECUTE FUNCTION omega_private.omega_registrar_auditoria();
 
 COMMIT;
 
