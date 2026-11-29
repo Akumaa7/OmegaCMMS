@@ -4,7 +4,7 @@
   "short_name": "Omega Service",
   "description": "Histórico de revisões e ordens de serviço da frota.",
   "lang": "pt-BR",
-  "start_url": "./omega-service.html",
+  "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#a50b27",
