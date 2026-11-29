@@ -5,7 +5,7 @@
 --
 -- O que faz:
 -- 1. Cria verificadores seguros de usuário ativo e administrador.
--- 2. Substitui as políticas permissivas "logados" nas seis tabelas operacionais.
+-- 2. Substitui as políticas permissivas "logados" nas tabelas operacionais e aplica autoria/permissões específicas às OS.
 -- 3. Restringe a leitura de omega_auditoria a administradores ativos.
 -- 4. Mantém omega_acessos com leitura apenas do próprio usuário.
 -- 5. Cria auditoria automática de INSERT/UPDATE/DELETE nas seis tabelas operacionais.
@@ -14,6 +14,7 @@
 -- - Não cria usuários no Supabase Auth.
 -- - Não altera nem apaga registros existentes.
 -- - Não altera a interface/login do aplicativo.
+-- - Não atribui autoria retroativa às OS antigas: elas ficam sem criador conhecido e só Marcos pode editá-las/excluí-las.
 -- - Não implementa ainda a gestão de usuários pelo Marcos.
 --
 -- Pré-requisitos conferidos no diagnóstico:
@@ -112,12 +113,78 @@ FOR ALL TO authenticated
 USING (omega_private.omega_pode_gerenciar_usuarios())
 WITH CHECK (omega_private.omega_pode_gerenciar_usuarios());
 
+-- Ordens de serviço: qualquer usuário ativo pode consultar e abrir OS.
+-- A autoria é definida no banco e não pode ser falsificada pelo navegador.
+ALTER TABLE public.ordens_servico
+  ADD COLUMN IF NOT EXISTS criado_por uuid
+  REFERENCES auth.users(id) ON DELETE SET NULL;
+
+COMMENT ON COLUMN public.ordens_servico.criado_por IS
+  'UUID Auth de quem abriu originalmente a OS. NULL identifica OS legadas sem autoria recuperável.';
+
+CREATE OR REPLACE FUNCTION omega_private.omega_os_definir_criador()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    NEW.criado_por := auth.uid();
+  ELSE
+    NEW.criado_por := OLD.criado_por;
+  END IF;
+  RETURN NEW;
+END;
+$;
+
+REVOKE ALL ON FUNCTION omega_private.omega_os_definir_criador() FROM PUBLIC;
+
+DROP TRIGGER IF EXISTS omega_os_definir_criador ON public.ordens_servico;
+CREATE TRIGGER omega_os_definir_criador
+BEFORE INSERT OR UPDATE ON public.ordens_servico
+FOR EACH ROW EXECUTE FUNCTION omega_private.omega_os_definir_criador();
+
 DROP POLICY IF EXISTS omega_usuarios_ativos ON public.ordens_servico;
-CREATE POLICY omega_usuarios_ativos
+DROP POLICY IF EXISTS omega_os_leitura_ativos ON public.ordens_servico;
+DROP POLICY IF EXISTS omega_os_criar_propria ON public.ordens_servico;
+DROP POLICY IF EXISTS omega_os_editar_propria_ou_admin ON public.ordens_servico;
+DROP POLICY IF EXISTS omega_os_excluir_admin ON public.ordens_servico;
+
+CREATE POLICY omega_os_leitura_ativos
 ON public.ordens_servico
-FOR ALL TO authenticated
-USING (omega_private.omega_usuario_ativo())
-WITH CHECK (omega_private.omega_usuario_ativo());
+FOR SELECT TO authenticated
+USING (omega_private.omega_usuario_ativo());
+
+CREATE POLICY omega_os_criar_propria
+ON public.ordens_servico
+FOR INSERT TO authenticated
+WITH CHECK (
+  omega_private.omega_usuario_ativo()
+  AND criado_por = (SELECT auth.uid())
+);
+
+CREATE POLICY omega_os_editar_propria_ou_admin
+ON public.ordens_servico
+FOR UPDATE TO authenticated
+USING (
+  omega_private.omega_usuario_ativo()
+  AND (
+    criado_por = (SELECT auth.uid())
+    OR omega_private.omega_pode_gerenciar_usuarios()
+  )
+)
+WITH CHECK (
+  omega_private.omega_usuario_ativo()
+  AND (
+    criado_por = (SELECT auth.uid())
+    OR omega_private.omega_pode_gerenciar_usuarios()
+  )
+);
+
+CREATE POLICY omega_os_excluir_admin
+ON public.ordens_servico
+FOR DELETE TO authenticated
+USING (omega_private.omega_pode_gerenciar_usuarios());
 
 DROP POLICY IF EXISTS omega_usuarios_ativos ON public.revisoes;
 CREATE POLICY omega_usuarios_ativos
