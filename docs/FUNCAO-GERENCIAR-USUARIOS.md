@@ -1,7 +1,7 @@
 # Função segura de gerenciamento de usuários
 
 Branch: `auth-individual-dev`
-Status: código preparado; ainda não implantado no Supabase e ainda sem tela no aplicativo.
+Status: código preparado e tela administrativa integrada em `index.html`; função ainda não implantada no Supabase.
 
 ## O que a função faz
 
