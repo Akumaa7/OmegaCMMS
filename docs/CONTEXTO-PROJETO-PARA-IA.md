@@ -2,7 +2,7 @@
 
 > **Instrução para qualquer assistente que retomar este projeto:** leia este arquivo antes de propor alterações. Em seguida, confira os arquivos atuais na branch indicada; este documento é um resumo de continuidade, não substitui a leitura do código nem garante que o estado do repositório continue igual.
 >
-> Última revisão: 2026-11-29.
+> Última revisão: 2026-11-29 (revisão adicional do painel, Edge Function e RLS).
 
 ## 1. Objetivo do projeto
 
@@ -51,7 +51,7 @@ Branch principal: `main` — deve permanecer preservada até revisão e aprovaç
 
 Arquivos importantes na branch de trabalho:
 
-- `index.html`: frontend, login individual, fila offline isolada por usuário e painel administrativo.
+- `index.html`: frontend, login individual, fila offline isolada por usuário e painel administrativo; aba Equipe somente leitura, sem troca/edição/exclusão de perfil pelo funcionário.
 - `supabase/config.toml`: contém `[functions.gerenciar-usuarios] verify_jwt = true`.
 - `supabase/functions/gerenciar-usuarios/index.ts`: Edge Function para listar/criar/desativar/reativar/redefinir senha.
 - `supabase/migrations/20261129_seguranca_auditoria.sql`: migração proposta de RLS e auditoria; **não foi executada no banco**.
@@ -175,7 +175,7 @@ Alertas identificados:
 - confirmar permissões/owner e comportamento SECURITY DEFINER no projeto;
 - operações feitas pela Edge Function com service role podem chegar ao trigger com `auth.uid() IS NULL`;
 - a auditoria de `omega_acessos` e de ações administrativas ainda não está implementada;
-- a política `FOR ALL` dá aos usuários ativos permissões operacionais de INSERT/UPDATE/DELETE; isso corresponde à decisão atual de permissões iguais, mas deve ser confirmado antes de produção.
+- a política `FOR ALL` mantém permissões operacionais iguais nas demais tabelas; `mecanicos` foi separado: leitura para usuários ativos e escrita somente para administradores.
 
 Não executar até revisar o fluxo inteiro e testar. Não apagar dados.
 
