@@ -179,10 +179,7 @@ function loadUserCache(uid){
 }
 const put=(t,row)=>{if(!P.user)return toast('Entre com sua conta antes de registrar alterações.');const i=S[t].findIndex(x=>x.id===row.id);i<0?S[t].push(row):S[t][i]=row;S.q.push({t,op:'up',row,actor_id:P.user});save();sync()};
 const del=(t,id)=>{if(!P.user)return toast('Entre com sua conta antes de registrar alterações.');S[t]=S[t].filter(x=>x.id!==id);S.q=S.q.filter(o=>!(o.row&&(o.row.id===id||o.row.veiculo_id===id)));S.q.push({t,op:'del',id,actor_id:P.user});save();sync()};
-const save=()=>{try{localStorage.setItem('omega-v2',JSON.stringify(S))}catch(e){}};
-function load(){try{S=JSON.parse(localStorage.getItem('omega-v2'))}catch(e){S=null}if(!S||!S.veiculos){S=seed();save()}S.anexos=S.anexos||[];S.categorias=S.categorias||cats0()}
-const put=(t,row)=>{const i=S[t].findIndex(x=>x.id===row.id);i<0?S[t].push(row):S[t][i]=row;S.q.push({t,op:'up',row});save();sync()};
-const del=(t,id)=>{S[t]=S[t].filter(x=>x.id!==id);S.q=S.q.filter(o=>!(o.row&&(o.row.id===id||o.row.veiculo_id===id)));S.q.push({t,op:'del',id});save();sync()};
+
 /* ---------- fotos: compressão, guarda local (IndexedDB) e envio ao Supabase Storage ---------- */
 const MSGFOTO='Não foi possível guardar as fotos neste aparelho. Salve sem elas ou tente com menos fotos.';
 const idb=(mode,fn)=>new Promise((ok,no)=>{const q=indexedDB.open('omega-fotos',1);q.onupgradeneeded=()=>q.result.createObjectStore('f');q.onerror=()=>no(q.error);
@@ -385,7 +382,7 @@ const X={
   /* fotos das OS deste veículo: descarta as que estavam na fila e manda apagar os arquivos do Storage (o banco apaga as linhas em cascata) */
   const ids=new Set(S.ordens_servico.filter(o=>o.veiculo_id===id).map(o=>o.id)),rids=new Set(S.revisoes.filter(r=>r.veiculo_id===id).map(r=>r.id)),mine=a=>ids.has(a.os_id)||rids.has(a.revisao_id),fx=S.anexos.filter(mine);
   fx.forEach(a=>idb('readwrite',s=>s.delete(a.id)).catch(()=>{}));S.q=S.q.filter(o=>!(o.t==='anexos'&&o.row&&mine(o.row)));S.anexos=S.anexos.filter(a=>!mine(a));
-  S.revisoes=S.revisoes.filter(r=>r.veiculo_id!==id);S.ordens_servico=S.ordens_servico.filter(o=>o.veiculo_id!==id);del('veiculos',id);if(fx.length){S.q.push({t:'anexos',op:'rm',paths:fx.map(a=>a.caminho)});save();sync()}D.close();view.id=null;renderMain(true);toast('Veículo excluído')},
+  S.revisoes=S.revisoes.filter(r=>r.veiculo_id!==id);S.ordens_servico=S.ordens_servico.filter(o=>o.veiculo_id!==id);del('veiculos',id);if(fx.length){S.q.push({t:'anexos',op:'rm',paths:fx.map(a=>a.caminho),actor_id:P.user});save();sync()}D.close();view.id=null;renderMain(true);toast('Veículo excluído')},
  editMec:id=>{const m=S.mecanicos.find(x=>x.id===id);if(m)modal(`<form data-f="editMec"><input type="hidden" name="id" value="${m.id}"><h3>Editar perfil</h3><p class="mu">O novo nome também passa a valer nas revisões que ele já registrou.</p><label>Nome do mecânico<input name="nome" required value="${esc(m.nome)}" autofocus></label><p class="err" id="ferr"></p><div class="ac"><button type="button" class="btn" data-a="close">Cancelar</button><button class="btn pri">Salvar perfil</button></div></form>`)},
  delMec:id=>{const m=S.mecanicos.find(x=>x.id===id);if(!m)return;if(S.mecanicos.length<2)return toast('Mantenha pelo menos um mecânico na equipe');
   const n=S.revisoes.filter(r=>r.mecanico_nome===m.nome).length;
