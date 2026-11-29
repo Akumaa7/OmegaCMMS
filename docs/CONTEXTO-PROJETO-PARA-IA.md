@@ -196,3 +196,14 @@ Não executar até revisar o fluxo inteiro e testar. Não apagar dados.
 Mensagem sugerida para o usuário copiar:
 
 > Vamos continuar o OmegaCMMS. Leia primeiro `docs/CONTEXTO-PROJETO-PARA-IA.md` na branch `auth-individual-dev`, depois confira os arquivos atuais antes de alterar qualquer coisa. Preserve `main` e todos os dados. Explique em português simples e siga o próximo passo pendente documentado.
+
+
+## Atualização — correção da auditoria administrativa (29/11/2026)
+
+- Funções privilegiadas da migração movidas para o schema não exposto `omega_private`.
+- O gatilho não grava mais eventos sem ator quando a operação vem de `service_role`; evita registros de auditoria com identidade vazia.
+- A Edge Function usa o usuário autenticado e validado no servidor para registrar criação de conta, ativação/desativação e redefinição de senha.
+- Senhas e tokens não são gravados no histórico.
+- Se a auditoria da criação ou da alteração de status falhar, a operação é revertida. Na redefinição de senha, a senha pode já ter sido alterada se a gravação posterior da auditoria falhar; a função informa essa situação explicitamente.
+- Arquivos atualizados na branch `auth-individual-dev`: migração `20261129_seguranca_auditoria.sql` e função `gerenciar-usuarios/index.ts`.
+- **Ainda não implantado:** a migração não foi executada no banco e a Edge Function não foi publicada. Nenhuma alteração foi feita em `main`.
