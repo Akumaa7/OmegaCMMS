@@ -1,54 +1,44 @@
 # Revisão do login e da sincronização offline
 
-Branch: auth-individual-dev
-Data: 2026-11-29
-Status: diagnóstico; nenhuma alteração funcional aplicada neste documento.
+Branch: `auth-individual-dev`  
+Data da revisão: 2026-11-29
 
-## O que o código atual faz
+## Estado atual do frontend
 
-- A tela de login usa um e-mail compartilhado fixo e uma senha.
-- O código contém uma senha local de "acesso de mecânico", validada no navegador.
-- Depois do login, a aplicação salva um identificador simples em localStorage.
-- O perfil do mecânico é escolhido separadamente, em uma lista local, e não representa a identidade autenticada.
-- Existe opção "Continuar sem conexão" que permite entrar sem uma sessão Supabase.
-- A fila offline é persistida junto com o cache local e não registra o UUID do usuário que criou cada operação.
-- Na inicialização, o aplicativo pode carregar o identificador antigo de localStorage e tentar sincronizar.
-- A função sync processa a fila pendente usando a sessão atualmente aberta, sem confirmar quem criou cada item.
-- A função seed cria registros fictícios e os coloca na fila de sincronização quando o cache local ainda não existe.
+O diagnóstico antigo deste arquivo descrevia o login compartilhado, a escolha livre de perfil e a fila offline sem autor. Essas informações são históricas e **não representam mais o estado atual da branch**.
 
-## Riscos antes da migração RLS
+Na branch atual:
+- login é individual, com usuário e senha via Supabase Auth;
+- a conta precisa ter vínculo ativo em `omega_acessos`;
+- o perfil de mecânico é carregado do vínculo da conta, não escolhido pelo funcionário;
+- a aba Equipe é somente leitura;
+- cache local é separado por UUID;
+- cada operação nova da fila recebe `actor_id`;
+- sincronização bloqueia operações cujo `actor_id` não corresponde à sessão atual;
+- filas antigas sem autor não são apagadas nem atribuídas automaticamente a outro usuário;
+- fotos pendentes de outras contas no mesmo aparelho são preservadas.
 
-1. Se as novas políticas de usuário ativo forem aplicadas antes de atualizar o login, o login compartilhado atual não terá necessariamente uma linha correspondente em omega_acessos e poderá perder acesso.
-2. Operações antigas da fila não possuem ator confiável. Não podem ser enviadas automaticamente sob a sessão de outro funcionário.
-3. O cache local é compartilhado no mesmo navegador/aparelho. Com múltiplas contas, precisamos separar dados por usuário ou impedir a troca de usuário enquanto houver operações pendentes.
-4. O modo "Continuar sem conexão" não pode continuar autorizando escrita/sincronização como se houvesse identidade autenticada.
-5. Os registros de seed/demonstração não podem ser enviados automaticamente ao banco real.
+## Verificações estáticas realizadas
 
-## Sequência segura de implementação
+- O script principal de `index.html` passou por verificação de sintaxe JavaScript após as alterações mais recentes.
+- Foi conferido que os pontos conhecidos de inclusão na fila usam `actor_id`.
+- Foi conferido que a interface não contém mais botões/formulários para trocar, criar, editar ou excluir perfis de mecânico por funcionários comuns.
 
-1. Confirmar o e-mail sintético exato atualmente associado ao usuário Auth do Marcos e testar que ele consegue autenticar. Nunca solicitar ou armazenar a senha do usuário em código.
-2. Criar a Edge Function administrativa para criar, desativar e redefinir contas. Validar o JWT do chamador e consultar omega_acessos no servidor; manter a service role somente nos secrets da função.
-3. Atualizar o login para aceitar usuário + senha, converter o usuário para o e-mail sintético acordado, autenticar no Supabase e carregar a própria linha de omega_acessos. Rejeitar contas ausentes/inativas.
-4. Separar identidade autenticada (auth.uid / usuario) do mecânico responsável pelo serviço.
-5. Implementar isolamento do cache local e adicionar actor_id a cada nova operação enfileirada.
-6. Tratar filas legadas sem actor_id como pendências antigas bloqueadas para revisão/decisão explícita; nunca atribuí-las automaticamente ao primeiro usuário que entrar.
-7. Só então aplicar e testar a migração RLS/auditoria em ambiente de teste, incluindo fluxo offline, troca de usuário e contas desativadas.
+Essas verificações não substituem testes reais no navegador e no Supabase.
+
+## Riscos e testes ainda pendentes
+
+1. Testar login de Marcos e de um funcionário de teste.
+2. Testar sessão restaurada após fechar e abrir o aplicativo.
+3. Testar dois usuários no mesmo aparelho, com cache e fotos independentes.
+4. Criar OS e revisão offline, reconectar e conferir que a fila é enviada apenas pelo UUID que a criou.
+5. Trocar de usuário com fila pendente e confirmar que a fila anterior fica preservada e bloqueada.
+6. Revisar a fila antiga armazenada em `omega-v2` antes de qualquer decisão de migração.
+7. Depois da migração RLS, confirmar que usuário comum não consegue alterar `mecanicos`, `omega_acessos` ou `omega_auditoria`.
+8. Confirmar que conta desativada perde acesso inclusive após restauração de sessão.
 
 ## Não fazer ainda
 
-- Não executar a migração `20261129_seguranca_auditoria.sql` no Supabase.
-- Não apagar o cache local, filas pendentes ou registros de demonstração.
-- Não publicar a branch em produção nem mesclar com main.
-
-## Próxima informação necessária
-
-Confirmar qual e-mail aparece no Supabase Auth para o UID do Marcos:
-`f8d06b56-027b-412d-a814-29d6878653a0`.
-
-Consulta somente de leitura:
-```sql
-SELECT id, email, email_confirmed_at
-FROM auth.users
-WHERE id = 'f8d06b56-027b-412d-a814-29d6878653a0';
-```
-Não compartilhar senhas ou tokens.
+- Não executar a migração `20261129_seguranca_auditoria.sql` antes de revisar o schema e fazer backup.
+- Não apagar cache local, filas pendentes ou registros de demonstração.
+- Não publicar a branch em produção nem mesclar com `main` sem testes e autorização explícita.
