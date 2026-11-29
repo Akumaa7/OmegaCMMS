@@ -244,6 +244,8 @@ function info(v){
 const ST={sem:['Sem revisões','mu'],ok:['Em dia','ok'],prox:['Revisão próxima','wn'],venc:['Revisão vencida','er']};
 const plate=(p,c)=>`<span class="pl ${c||''}"><i>BRASIL</i><b>${esc(p)}</b></span>`;
 let dbold=false;
+let adminUsersCache=[];
+let adminUsersError='';
 const DBERR=['PGRST204','PGRST205','42703','42P01','23502'];
 const typing=()=>{const a=document.activeElement;return!!(a&&a.closest&&a.closest('#main')&&/^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName))};
 const HH=()=>view.h||(view.h={q:'',t:'',a:'',n:10});
@@ -355,6 +357,10 @@ function painel(){
 /* ---------- ações (clique) e formulários (submit) ---------- */
 const X={
  close:()=>{pend=null;D.close()},sync:()=>sync(true),
+ novoUsuario:()=>{if(P.admin)formNovoUsuario()},
+ atualizarUsuarios:()=>carregarUsuarios(),
+ resetUsuario:id=>{if(P.admin)formResetUsuario(id)},
+ alternarUsuario:async(id,b)=>{if(!P.admin)return;const active=b.dataset.active==='true';if(id===P.user&&!active)return toast('Você não pode desativar sua própria conta.');if(!confirm((active?'Reativar':'Desativar')+' este acesso? O histórico será preservado.'))return;const {error}=await sb.functions.invoke('gerenciar-usuarios',{body:{action:'set_active',user_id:id,active}});if(error){toast('Não foi possível alterar a conta. Verifique a implantação da função.');return}await carregarUsuarios();toast(active?'Conta reativada':'Conta desativada')},
  setCat:p=>{const[i,c]=p.split('|');gate(()=>{const r=S.revisoes.find(x=>x.id===i);if(r){put('revisoes',{...r,categoria:c});renderMain(false);toast('Categoria registrada')}})},
  novaCat:()=>gate(()=>formCat()),editCat:id=>gate(()=>formCat(cat(id))),
  delCat:id=>{const c=cat(id);if(c)modal(`<h3>Excluir ${esc(c.nome)}?</h3><p>Os textos deixam de ser marcados com esta categoria. Revisões e OS que a usavam ficam sem categoria fixa.</p><div class="ac"><button class="btn" data-a="close">Cancelar</button><button class="btn dg" data-a="delCatOk" data-p="${id}">Excluir categoria</button></div>`)},
@@ -369,7 +375,7 @@ const X={
   modal(`<img class="big" data-a="close" src="${esc(fsrc(a))}" alt="${esc(a.legenda||'Foto anexada')}">${a.legenda?`<p style="margin:10px 0 0">${esc(a.legenda)}</p>`:''}<div class="ac" style="align-items:center">${g.length>1?`<span class="mu" style="margin-right:auto">${k+1} de ${g.length}</span>`:''}${nv(-1,'Anterior')}${nv(1,'Próxima')}<button class="btn" data-a="close">Fechar</button></div>`)},
 
  rmFoto:id=>{const i=stage.findIndex(s=>s.id===id);if(i<0)return;URL.revokeObjectURL(stage[i].url);stage.splice(i,1);const r=document.querySelector(`[data-row="${id}"]`);if(r)r.remove()},
- go:t=>{const f=()=>{view.tab=t;view.id=null;renderMain(true);paintHead();scrollTo(0,0)};t==='eq'?gate(f):f()},
+ go:t=>{const f=()=>{if(t==='usuarios'&&!P.admin)return toast('Acesso restrito.');view.tab=t;view.id=null;renderMain(true);paintHead();scrollTo(0,0);if(t==='usuarios')carregarUsuarios()};t==='eq'?gate(f):f()},
  abrir:id=>{view.id=id||null;view.h=null;view.ex={};renderMain(true);scrollTo(0,0)},
  choose:id=>{S.me=id;save();done()},
  sair:async()=>{if(sb)await sb.auth.signOut({scope:'local'});P={user:null,mec:false,admin:false,username:null};online=false;lerr='';view={tab:'vei',id:null,q:''};S=seed()},
@@ -390,6 +396,8 @@ const X={
  delMecOk:id=>{del('mecanicos',id);paintHead();renderMain(true);toast('Perfil excluído');if(S.me===id){S.me=null;save();paintHead();pend=null;perfis()}else D.close()}
 };
 const F={
+ novoUsuario:async f=>{if(!P.admin)return;const er=m=>$('#ferr').textContent=m,nome=f.nome.value.trim(),usuario=f.usuario.value.trim().toLowerCase(),senha=f.senha.value;if(!/^[a-z0-9][a-z0-9._-]{2,29}$/.test(usuario))return er('Usuário inválido: use letras minúsculas, números, ponto, hífen ou sublinhado.');if(senha.length<8)return er('A senha precisa ter pelo menos 8 caracteres.');const b=f.querySelector('button.pri');b.disabled=true;const {data,error}=await sb.functions.invoke('gerenciar-usuarios',{body:{action:'create',name:nome,username:usuario,password:senha}});b.disabled=false;if(error||!data?.success)return er(data?.error||'Não foi possível criar o acesso. A função está implantada?');D.close();toast('Acesso criado para @'+usuario);await carregarUsuarios()},
+ resetUsuario:async f=>{if(!P.admin)return;const senha=f.senha.value;if(senha.length<8)return $('#ferr').textContent='A senha precisa ter pelo menos 8 caracteres.';const b=f.querySelector('button.pri');b.disabled=true;const {data,error}=await sb.functions.invoke('gerenciar-usuarios',{body:{action:'reset_password',user_id:f.id.value,password:senha}});b.disabled=false;if(error||!data?.success)return $('#ferr').textContent=data?.error||'Não foi possível redefinir a senha.';D.close();toast('Senha redefinida. Avise o funcionário em particular.')},
  categoria:f=>{const id=f.id.value,nome=f.nome.value.trim(),er=m=>$('#ferr').textContent=m;
   if(S.categorias.some(c=>c.id!==id&&norm(c.nome)===norm(nome)))return er('Já existe uma categoria com este nome.');
   put('categorias',{id:id||rid(),nome,palavras:f.pal.value.split(/[,\n]/).map(s=>s.trim()).filter(Boolean).join(', '),cor:f.cor.value});D.close();renderMain(true);toast('Categoria salva')},
@@ -499,11 +507,21 @@ function app(anim,em){
  A.innerHTML=`<header><div class="lg">${mark('',32)}Omega Service</div><div id="pill"></div><button class="hb" id="ins" data-a="instalar" ${ip?'':'hidden'}>Instalar</button><button class="hb" data-a="sair">Sair</button></header><div id="nav"></div><main id="main"></main>`;
  paint();paintHead();renderMain(true)}
 function paintHead(){const n=$('#nav');if(!n)return;
- const tabs=[['vei','Veículos'],['os','Ordens'],['pn','Painel'],['eq','Equipe']];
+ const tabs=[['vei','Veículos'],['os','Ordens'],['pn','Painel'],['eq','Equipe'],...(P.admin?[['usuarios','Usuários']]:[])];
  n.innerHTML=`<nav>${tabs.map(t=>`<button ${view.tab===t[0]?'aria-current="page"':''} data-a="go" data-p="${t[0]}">${t[1]}</button>`).join('')}</nav>`
 }
+function usuariosView(){
+ if(!P.admin)return '<p class="mu">Acesso restrito ao administrador.</p>';
+ return `<div class="bar"><div><h2 style="margin:0">Contas de acesso</h2><p class="mu" style="margin:4px 0 0">Crie e gerencie os acessos da equipe.</p></div><button class="btn pri" data-a="novoUsuario">Novo funcionário</button></div>
+ ${adminUsersError?`<p class="err">${esc(adminUsersError)}</p>`:''}
+ ${adminUsersCache.length?adminUsersCache.map(u=>`<div class="card" style="margin:10px 0"><div class="hd" style="justify-content:space-between;align-items:center"><div><b>${esc(u.nome)}</b><p class="mu" style="margin:3px 0">@${esc(u.usuario)}</p></div><em class="bd b-${u.ativo?'ok':'er'}">${u.ativo?'Ativo':'Desativado'}</em></div><div class="ac" style="margin-top:10px"><button class="btn sm" data-a="resetUsuario" data-p="${u.user_id}">Redefinir senha</button><button class="btn sm ${u.ativo?'dg':'pri'}" data-a="alternarUsuario" data-p="${u.user_id}" data-active="${u.ativo?'false':'true'}">${u.ativo?'Desativar':'Reativar'}</button></div></div>`).join(''):'<p class="mu">Nenhum funcionário cadastrado ou lista ainda não carregada.</p>'}
+ <button class="btn" data-a="atualizarUsuarios">Atualizar lista</button><p class="mu" style="font-size:13px;margin-top:12px">Desativar impede novos acessos; não apaga o histórico.</p>`;
+}
+function formNovoUsuario(){modal(`<form data-f="novoUsuario"><h3>Novo funcionário</h3><p class="mu">Não é necessário e-mail pessoal.</p><label>Nome completo<input name="nome" required minlength="2" maxlength="100"></label><label>Nome de usuário<input name="usuario" required minlength="3" maxlength="30" autocapitalize="none" spellcheck="false" placeholder="ex.: joao.silva"></label><label>Senha inicial<input name="senha" type="password" required minlength="8" maxlength="128" autocomplete="new-password"></label><p class="mu">A senha deve ter pelo menos 8 caracteres. Entregue-a ao funcionário em particular.</p><p class="err" id="ferr"></p><div class="ac"><button type="button" class="btn" data-a="close">Cancelar</button><button class="btn pri">Criar acesso</button></div></form>`)}
+function formResetUsuario(id){const u=adminUsersCache.find(x=>x.user_id===id);if(!u)return;modal(`<form data-f="resetUsuario"><input type="hidden" name="id" value="${esc(id)}"><h3>Redefinir senha</h3><p class="mu">Funcionário: <b>${esc(u.nome)}</b> (@${esc(u.usuario)})</p><label>Nova senha<input name="senha" type="password" required minlength="8" maxlength="128" autocomplete="new-password"></label><p class="err" id="ferr"></p><div class="ac"><button type="button" class="btn" data-a="close">Cancelar</button><button class="btn pri">Salvar senha</button></div></form>`)}
+async function carregarUsuarios(){if(!P.admin)return;adminUsersError='';const {data,error}=await sb.functions.invoke('gerenciar-usuarios',{body:{action:'list'}});if(error){adminUsersError='Não foi possível carregar usuários. A função ainda pode não estar implantada.'}else{adminUsersCache=data.users||[]}renderMain(false)}
 function renderMain(anim){const M=$('#main');if(!M)return;M.className=anim?'in':'';
- M.innerHTML=view.tab==='vei'?(view.id?veiDet():veiLista()):view.tab==='os'?osLista():view.tab==='pn'?painel():equipe()}
+ M.innerHTML=view.tab==='vei'?(view.id?veiDet():veiLista()):view.tab==='os'?osLista():view.tab==='pn'?painel():view.tab==='usuarios'?usuariosView():equipe()}
 
 function match(v,q){const t=[v.placa,v.chassi,v.marca,v.modelo,v.ano,v.cor,v.setor].join(' ');return norm(t).includes(norm(q))||(flat(q)&&flat(t).includes(flat(q)))}
 function veiRows(anim){
