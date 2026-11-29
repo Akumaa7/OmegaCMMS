@@ -150,8 +150,8 @@ fieldset{border:0;margin:0 0 6px;padding:0;min-width:0}legend{font-weight:600;fo
 <script>
 /* CONFIGURAÇÃO DO SUPABASE: preencha para ligar o servidor (a página publicada no Claude bloqueia
    chamadas externas, então lá o app roda no modo offline). Tabelas: veja supabase-setup.sql */
-const SUPABASE_URL='https://uajvhqtxeuetsogwwthj.supabase.co',SUPABASE_KEY='sb_publishable_losiVEx5DBQZ0dJ4utRChg_qHzpCShX',EMAIL='serv.omegaacesso@gmail.com';
-const SENHA='omega2026',T=['mecanicos','veiculos','revisoes','ordens_servico','anexos','categorias'];
+const SUPABASE_URL='https://uajvhqtxeuetsogwwthj.supabase.co',SUPABASE_KEY='sb_publishable_losiVEx5DBQZ0dJ4utRChg_qHzpCShX';
+const T=['mecanicos','veiculos','revisoes','ordens_servico','anexos','categorias'];
 const BUCKET='os-fotos',MAXPX=1280,QUAL=.72; /* fotos: lado maior de 1280 px, JPEG qualidade 72% (uns 100 a 250 KB cada) */
 const $=s=>document.querySelector(s),D=$('#dlg');
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -375,8 +375,7 @@ const X={
  go:t=>{const f=()=>{view.tab=t;view.id=null;renderMain(true);paintHead();scrollTo(0,0)};t==='eq'?gate(f):f()},
  abrir:id=>{view.id=id||null;view.h=null;view.ex={};renderMain(true);scrollTo(0,0)},
  choose:id=>{S.me=id;save();done()},
- offline:()=>{P.user=($('#em')||{}).value||'Visitante';try{localStorage.setItem('omega-user',P.user)}catch(e){}app();sync();splash()},
- sair:()=>{try{localStorage.removeItem('omega-user')}catch(e){}if(sb)sb.auth.signOut({scope:'local'}); /* só este aparelho: o padrão derrubava o login de todo mundo que usa a mesma conta */P={user:null,mec:false};online=false;lerr='';view={tab:'vei',id:null,q:''};app()},
+ sair:async()=>{if(sb)await sb.auth.signOut({scope:'local'});P={user:null,mec:false,admin:false,username:null};online=false;lerr='';view={tab:'vei',id:null,q:''};S=seed()},
  perfil:()=>gate(()=>{}),
  novoVei:()=>gate(()=>formVei()),editar:id=>gate(()=>formVei(S.veiculos.find(x=>x.id===id))),novaRev:id=>gate(()=>formRev(id)),novaOS:id=>formOS(id),
  resolver:id=>gate(()=>{const o=S.ordens_servico.find(x=>x.id===id);formRev(o.veiculo_id,o)}),
@@ -397,13 +396,16 @@ const F={
  categoria:f=>{const id=f.id.value,nome=f.nome.value.trim(),er=m=>$('#ferr').textContent=m;
   if(S.categorias.some(c=>c.id!==id&&norm(c.nome)===norm(nome)))return er('Já existe uma categoria com este nome.');
   put('categorias',{id:id||rid(),nome,palavras:f.pal.value.split(/[,\n]/).map(s=>s.trim()).filter(Boolean).join(', '),cor:f.cor.value});D.close();renderMain(true);toast('Categoria salva')},
- async login(f){const em=f.email.value.trim(),btn=f.querySelector('button');btn.disabled=true;
-  if(!sb)lerr='Supabase ainda não está configurado neste arquivo.';
-  else{const r=await sb.auth.signInWithPassword({email:em,password:f.pw.value});
-   if(!r.error){P.user=em;try{localStorage.setItem('omega-user',em)}catch(e){}app();sync();splash();return}
-   lerr=r.error.status?'E-mail ou senha incorretos.':'Sem conexão com o servidor Supabase.'}
-  app(true,em)},
- pw:f=>{if(f.pw.value===SENHA){P.mec=true;done()}else $('#ferr').textContent='Senha incorreta. Peça a senha atual à chefia da oficina.'},
+ async login(f){const username=f.username.value.trim().toLowerCase(),btn=f.querySelector('button');btn.disabled=true;
+  if(!/^[a-z0-9][a-z0-9._-]{2,29}$/.test(username)){lerr='Informe um usuário válido.';app();return}
+  if(!sb){lerr='Supabase não está configurado neste arquivo.';app();return}
+  const r=await sb.auth.signInWithPassword({email:username+'@usuarios.omega.invalid',password:f.pw.value});
+  if(r.error){lerr=r.error.status?'Usuário ou senha incorretos.':'Não foi possível conectar ao servidor.';app();return}
+  const uid=r.data.user.id;
+  const a=await sb.from('omega_acessos').select('user_id,mecanico_id,usuario,ativo,pode_gerenciar_usuarios').eq('user_id',uid).maybeSingle();
+  if(a.error||!a.data||!a.data.ativo){await sb.auth.signOut({scope:'local'});lerr='Esta conta não está autorizada ou foi desativada. Procure o administrador.';app();return}
+  P={user:uid,username:a.data.usuario,mec:true,admin:!!a.data.pode_gerenciar_usuarios};
+  loadUserCache(uid);S.me=a.data.mecanico_id;save();lerr='';app();await sync();splash()},
  editMec:f=>{const id=f.id.value,nome=f.nome.value.trim(),m=S.mecanicos.find(x=>x.id===id);if(!m)return D.close();
   if(S.mecanicos.some(x=>x.id!==id&&norm(x.nome)===norm(nome)))return $('#ferr').textContent='Já existe um mecânico com este nome.';
   const old=m.nome;put('mecanicos',{...m,nome});
@@ -495,8 +497,8 @@ function formOS(vid){modal(`<form data-f="os"><input type="hidden" name="from" v
 function app(anim,em){
  const A=$('#app');
  if(!P.user){A.innerHTML=`<div class="login">${mark('',84)}<h1 style="--i:1">Omega Service</h1><p class="mu" style="--i:2">Histórico de revisões da oficina</p>
- <form data-f="login" style="--i:3"><input type="hidden" id="em" name="email" value="${EMAIL}"><label>Senha de acesso<input type="password" name="pw" required autocomplete="current-password" autofocus></label><p class="err">${esc(lerr)}</p><button class="btn pri">Entrar</button></form>
- ${lerr?`<button class="btn" data-a="offline" style="--i:4">Continuar sem conexão</button><p class="mu" style="font-size:14px;--i:5">O modo sem conexão usa os dados salvos neste aparelho e sincroniza quando o servidor voltar.</p>`:''}</div>`;return}
+ <form data-f="login" style="--i:3"><label>Usuário<input name="username" required minlength="3" maxlength="30" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus placeholder="ex.: marcos"></label><label>Senha<input type="password" name="pw" required autocomplete="current-password"></label><p class="err">${esc(lerr)}</p><button class="btn pri">Entrar</button></form>
+ <p class="mu" style="font-size:14px">Depois do primeiro acesso, os dados deste usuário ficam guardados neste aparelho para uso offline.</p></div>`;return}
  A.innerHTML=`<header><div class="lg">${mark('',32)}Omega Service</div><div id="pill"></div><button class="hb" id="ins" data-a="instalar" ${ip?'':'hidden'}>Instalar</button><button class="hb" data-a="sair">Sair</button></header><div id="nav"></div><main id="main"></main>`;
  paint();paintHead();renderMain(true)}
 function paintHead(){const n=$('#nav');if(!n)return;
@@ -561,10 +563,15 @@ function equipe(){
  <form class="card" data-f="perfil" style="margin-top:14px"><label>Adicionar perfil<input name="nome" required placeholder="Nome do mecânico"></label><button class="btn pri">Adicionar e usar este perfil</button></form>`}
 
 load();
-try{const u=localStorage.getItem('omega-user');if(u)P.user=u}catch(e){}
-app();sync();splash();hidratar();
+app();
+(async()=>{if(!sb)return;const {data}=await sb.auth.getSession();const ses=data&&data.session;if(!ses)return;
+ const a=await sb.from('omega_acessos').select('user_id,mecanico_id,usuario,ativo,pode_gerenciar_usuarios').eq('user_id',ses.user.id).maybeSingle();
+ if(a.error||!a.data||!a.data.ativo){await sb.auth.signOut({scope:'local'});return}
+ P={user:ses.user.id,username:a.data.usuario,mec:true,admin:!!a.data.pode_gerenciar_usuarios};loadUserCache(P.user);S.me=a.data.mecanico_id;save();app();await sync();hidratar();
+})();
+splash();
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
-addEventListener('online',()=>sync());addEventListener('offline',()=>{online=false;paint()});setInterval(()=>{if(P.user&&!D.open)sync()},30000);
+addEventListener('online',()=>{if(P.user)sync()});addEventListener('offline',()=>{online=false;paint()});setInterval(()=>{if(P.user&&!D.open)sync()},30000);
 </script>
 </body>
 </html>
