@@ -2,36 +2,45 @@
 
 Branch: `auth-individual-dev`
 
-## O que foi alterado
+## O que foi alterado no frontend
 
-- A tela inicial agora pede usuário e senha.
-- O usuário é convertido para o endereço interno `<usuario>@usuarios.omega.invalid` no Supabase Auth.
+- A tela inicial pede usuário e senha; o usuário é convertido para `<usuario>@usuarios.omega.invalid` no Supabase Auth.
 - Após o login, o aplicativo consulta `omega_acessos`; contas ausentes ou inativas são rejeitadas.
-- O identificador da sessão no aplicativo passa a ser o UUID real do Supabase Auth.
-- O vínculo com o mecânico é carregado de `omega_acessos.mecanico_id`; foi removida a opção de trocar livremente o perfil do mecânico.
+- A identidade passa a ser o UUID real do Supabase Auth.
+- O perfil de mecânico vem de `omega_acessos.mecanico_id`; o funcionário não escolhe livremente outro perfil no navegador.
+- A aba Equipe agora é somente leitura. Cadastro de funcionários deve ser feito pelo painel de contas, e a gestão de perfis não pode ser usada para trocar a identidade autenticada.
 - A sessão restaurada ao reabrir o app é validada novamente em `omega_acessos`.
-- O cache local passa a usar uma chave separada por UUID de usuário.
-- Cada nova operação enfileirada recebe `actor_id`; antes de sincronizar, o app verifica se a sessão atual corresponde ao usuário que criou a operação.
-- O botão de entrar sem autenticação e as credenciais/senha compartilhadas foram removidos.
-- A fila antiga e o cache antigo `omega-v2` não são apagados nem importados para a conta nova.
-- A recuperação de fotos offline não apaga arquivos pertencentes à fila de outro usuário no mesmo aparelho.
+- O cache local usa uma chave separada por UUID: `omega-v2-user-${uid}`.
+- Cada operação colocada na fila recebe `actor_id`.
+- A sincronização verifica se a sessão atual corresponde ao UUID que criou a operação.
+- O botão de entrar sem autenticação, as credenciais compartilhadas e a senha administrativa local foram removidos.
+- A fila antiga e o cache antigo `omega-v2` não são apagados nem importados automaticamente.
+- A recuperação de fotos offline não apaga blobs pertencentes à fila de outro usuário.
 
-## O que NÃO foi feito
+## Painel administrativo
 
-- A Edge Function de administração ainda não foi implantada.
-- A tela para Marcos criar, listar, desativar e redefinir contas ainda não foi adicionada.
-- A migração RLS/auditoria ainda não foi executada.
-- Nenhuma alteração foi aplicada diretamente no Supabase.
-- A branch ainda não foi mesclada com `main` nem publicada como versão de produção.
+- A aba Usuários aparece somente para conta com `pode_gerenciar_usuarios`.
+- Marcos pode listar contas, criar funcionário, redefinir senha e desativar/reativar contas.
+- As ações chamam `sb.functions.invoke('gerenciar-usuarios', ...)`.
+- A autorização real é conferida pela Edge Function no servidor, não apenas pela visibilidade da aba.
 
-## Riscos e testes pendentes
+## Estado das integrações
 
-1. Confirmar login real do Marcos com a senha que ele definiu; não registrar nem enviar a senha pelo chat.
+- Edge Function: código preparado em `supabase/functions/gerenciar-usuarios/index.ts`, ainda não implantado.
+- JWT: `supabase/config.toml` contém `verify_jwt = true`.
+- Migração RLS/auditoria: preparada, ainda não executada.
+- Nenhuma alteração de banco foi aplicada por esta etapa.
+- Branch `main` não foi mesclada nem publicada.
+
+## Testes obrigatórios antes de produção
+
+1. Confirmar login de Marcos com a senha definida por ele; não enviar senha pelo chat.
 2. Testar conta desativada e usuário sem linha em `omega_acessos`.
 3. Testar sessão restaurada após fechar e abrir o aplicativo.
-4. Testar dois usuários no mesmo aparelho, verificando cache e fotos independentes.
-5. Criar OS e revisão offline, reconectar e conferir se a fila é enviada apenas pelo mesmo UUID.
-6. Trocar de usuário com fila pendente e confirmar que a fila anterior fica preservada e bloqueada, sem ser atribuída ao novo usuário.
+4. Testar dois usuários no mesmo aparelho, com cache e fotos independentes.
+5. Criar OS e revisão offline, reconectar e conferir que a fila é enviada apenas pelo mesmo UUID.
+6. Trocar de usuário com fila pendente e confirmar que a fila anterior fica preservada e bloqueada.
 7. Revisar a fila antiga armazenada em `omega-v2` antes de qualquer decisão de migração.
+8. Confirmar que usuário comum não consegue inserir/alterar/excluir perfis de mecânicos depois da migração RLS.
 
-**Não executar ainda** `supabase/migrations/20261129_seguranca_auditoria.sql`. A proteção do banco só deve ser aplicada depois da revisão completa do fluxo e dos testes.
+**Não executar ainda** `supabase/migrations/20261129_seguranca_auditoria.sql`. A proteção do banco só deve ser aplicada depois de revisar o schema, concluir a implantação da função e testar o fluxo.
