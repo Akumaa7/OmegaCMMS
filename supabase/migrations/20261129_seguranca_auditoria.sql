@@ -76,36 +76,42 @@ DROP POLICY IF EXISTS logados ON public.ordens_servico;
 DROP POLICY IF EXISTS logados ON public.revisoes;
 DROP POLICY IF EXISTS logados ON public.veiculos;
 
+DROP POLICY IF EXISTS omega_usuarios_ativos ON public.anexos;
 CREATE POLICY omega_usuarios_ativos
 ON public.anexos
 FOR ALL TO authenticated
 USING (public.omega_usuario_ativo())
 WITH CHECK (public.omega_usuario_ativo());
 
+DROP POLICY IF EXISTS omega_usuarios_ativos ON public.categorias;
 CREATE POLICY omega_usuarios_ativos
 ON public.categorias
 FOR ALL TO authenticated
 USING (public.omega_usuario_ativo())
 WITH CHECK (public.omega_usuario_ativo());
 
+DROP POLICY IF EXISTS omega_usuarios_ativos ON public.mecanicos;
 CREATE POLICY omega_usuarios_ativos
 ON public.mecanicos
 FOR ALL TO authenticated
 USING (public.omega_usuario_ativo())
 WITH CHECK (public.omega_usuario_ativo());
 
+DROP POLICY IF EXISTS omega_usuarios_ativos ON public.ordens_servico;
 CREATE POLICY omega_usuarios_ativos
 ON public.ordens_servico
 FOR ALL TO authenticated
 USING (public.omega_usuario_ativo())
 WITH CHECK (public.omega_usuario_ativo());
 
+DROP POLICY IF EXISTS omega_usuarios_ativos ON public.revisoes;
 CREATE POLICY omega_usuarios_ativos
 ON public.revisoes
 FOR ALL TO authenticated
 USING (public.omega_usuario_ativo())
 WITH CHECK (public.omega_usuario_ativo());
 
+DROP POLICY IF EXISTS omega_usuarios_ativos ON public.veiculos;
 CREATE POLICY omega_usuarios_ativos
 ON public.veiculos
 FOR ALL TO authenticated
@@ -196,7 +202,10 @@ BEGIN
 
   RETURN NEW;
 END;
-$$;
+$;
+
+-- A função é executada pelos triggers; clientes não precisam chamá-la diretamente.
+REVOKE ALL ON FUNCTION public.omega_registrar_auditoria() FROM PUBLIC;
 
 -- 7) Instala um gatilho por tabela operacional.
 DROP TRIGGER IF EXISTS omega_auditoria_anexos ON public.anexos;
