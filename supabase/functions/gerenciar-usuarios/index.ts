@@ -49,7 +49,7 @@ Deno.serve(async (req: Request) => {
   // A permissão é consultada no banco a cada chamada. Nunca confiar em metadata do JWT.
   const { data: caller, error: callerError } = await admin
     .from("omega_acessos")
-    .select("user_id, ativo, pode_gerenciar_usuarios")
+    .select("user_id, mecanico_id, usuario, ativo, pode_gerenciar_usuarios")
     .eq("user_id", authData.user.id)
     .maybeSingle();
 
@@ -57,6 +57,32 @@ Deno.serve(async (req: Request) => {
   if (!caller?.ativo || !caller.pode_gerenciar_usuarios) {
     return json({ error: "Apenas um administrador ativo pode gerenciar usuários." }, 403);
   }
+
+  const { data: callerMechanic, error: callerMechanicError } = await admin
+    .from("mecanicos")
+    .select("nome")
+    .eq("id", caller.mecanico_id)
+    .maybeSingle();
+  if (callerMechanicError) return json({ error: "Não foi possível identificar o administrador." }, 500);
+
+  // Escritas administrativas usam service_role e não carregam auth.uid() no banco.
+  // O ator é obtido da sessão validada acima, nunca do corpo enviado pelo navegador.
+  // Senhas e tokens nunca são incluídos no histórico.
+  const registrarAuditoria = async (entry: {
+    tabela: string;
+    registro_id: string;
+    operacao: "INSERT" | "UPDATE" | "DELETE";
+    dados_anteriores?: unknown;
+    dados_novos?: unknown;
+  }) => {
+    const { error } = await admin.from("omega_auditoria").insert({
+      ...entry,
+      ator_id: authData.user.id,
+      ator_usuario: caller.usuario,
+      ator_nome: callerMechanic?.nome ?? null,
+    });
+    return error;
+  };
 
   let body: Record<string, unknown>;
   try {
@@ -177,6 +203,42 @@ Deno.serve(async (req: Request) => {
       }, duplicate ? 409 : 500);
     }
 
+    const auditRows = [
+      ...(createdMechanic ? [{
+        tabela: "mecanicos",
+        registro_id: mechanicId,
+        operacao: "INSERT",
+        ator_id: authData.user.id,
+        ator_usuario: caller.usuario,
+        ator_nome: callerMechanic?.nome ?? null,
+        dados_anteriores: null,
+        dados_novos: { id: mechanicId, nome: name },
+      }] : []),
+      {
+        tabela: "omega_acessos",
+        registro_id: created.user.id,
+        operacao: "INSERT",
+        ator_id: authData.user.id,
+        ator_usuario: caller.usuario,
+        ator_nome: callerMechanic?.nome ?? null,
+        dados_anteriores: null,
+        dados_novos: {
+          user_id: created.user.id,
+          mecanico_id: mechanicId,
+          usuario: username,
+          pode_gerenciar_usuarios: false,
+          ativo: true,
+        },
+      },
+    ];
+    const { error: auditError } = await admin.from("omega_auditoria").insert(auditRows);
+    if (auditError) {
+      await admin.from("omega_acessos").delete().eq("user_id", created.user.id);
+      await admin.auth.admin.deleteUser(created.user.id);
+      if (createdMechanic) await admin.from("mecanicos").delete().eq("id", mechanicId);
+      return json({ error: "A conta não foi concluída porque o histórico de auditoria falhou. A criação foi revertida." }, 500);
+    }
+
     return json({ success: true, user_id: created.user.id, username });
   }
 
@@ -211,6 +273,19 @@ Deno.serve(async (req: Request) => {
       await admin.auth.admin.updateUserById(userId, { ban_duration: target.ativo ? "none" : "876000h" });
       return json({ error: "Não foi possível atualizar o acesso no cadastro. A alteração no Auth foi revertida." }, 500);
     }
+
+    const auditError = await registrarAuditoria({
+      tabela: "omega_acessos",
+      registro_id: userId,
+      operacao: "UPDATE",
+      dados_anteriores: { user_id: userId, ativo: target.ativo },
+      dados_novos: { user_id: userId, ativo: active },
+    });
+    if (auditError) {
+      await admin.from("omega_acessos").update({ ativo: target.ativo }).eq("user_id", userId);
+      await admin.auth.admin.updateUserById(userId, { ban_duration: target.ativo ? "none" : "876000h" });
+      return json({ error: "O histórico falhou; a alteração de acesso foi revertida." }, 500);
+    }
     return json({ success: true, active });
   }
 
@@ -230,6 +305,17 @@ Deno.serve(async (req: Request) => {
 
     const { error } = await admin.auth.admin.updateUserById(userId, { password });
     if (error) return json({ error: "Não foi possível redefinir a senha. Confira as regras de senha do Supabase." }, 400);
+
+    const auditError = await registrarAuditoria({
+      tabela: "auth.users",
+      registro_id: userId,
+      operacao: "UPDATE",
+      dados_anteriores: null,
+      dados_novos: { evento: "redefinicao_de_senha", user_id: userId },
+    });
+    if (auditError) {
+      return json({ error: "A senha foi alterada, mas não foi possível registrar a auditoria. Avise o administrador do sistema." }, 500);
+    }
     return json({ success: true });
   }
 
