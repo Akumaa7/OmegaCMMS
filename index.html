@@ -230,23 +230,51 @@ async function hidratar(){try{
 const galeria=L=>L.length?`<div class="gl">${L.map(a=>`<button type="button" class="ft" data-a="foto" data-p="${a.id}" data-g="${L.map(x=>x.id).join(',')}"><img loading="lazy" src="${esc(fsrc(a))}" alt="${esc(a.legenda||'Foto anexada')}">${a.legenda?`<span>${esc(a.legenda)}</span>`:''}</button>`).join('')}</div>`:'';
 async function run(o){
  if(o.actor_id!==P.user)throw new Error('Ação offline pertence a outro usuário.');
+ if(o.op==='osdel'){
+  const ar=await sb.from('anexos').select('id,caminho').eq('os_id',o.id);
+  if(ar.error)throw ar.error;
+  const remote=ar.data||[],allPaths=[...new Set([...(o.paths||[]),...remote.map(a=>a.caminho).filter(Boolean)])];
+  const donePaths=new Set(o.storage_paths_done||[]),pendingPaths=allPaths.filter(p=>!donePaths.has(p));
+  if(pendingPaths.length){
+   const r=await sb.storage.from(BUCKET).remove(pendingPaths);
+   if(r.error)throw r.error;
+   o.storage_paths_done=[...donePaths,...pendingPaths];save();
+  }
+  const allIds=[...new Set([...(o.attachment_ids||[]),...remote.map(a=>a.id)])];
+  const doneIds=new Set(o.attachment_ids_done||[]),pendingIds=allIds.filter(id=>!doneIds.has(id));
+  if(pendingIds.length){
+   const r=await sb.from('anexos').delete().in('id',pendingIds);
+   if(r.error)throw r.error;
+   const check=await sb.from('anexos').select('id').in('id',pendingIds);
+   if(check.error)throw check.error;
+   if(check.data&&check.data.length)throw new Error('O servidor ainda retorna anexos desta OS; a exclusão ficará pendente.');
+   o.attachment_ids_done=[...doneIds,...pendingIds];save();
+  }
+  const r=await sb.from('ordens_servico').delete().eq('id',o.id);
+  if(r.error)throw r.error;
+  const check=await sb.from('ordens_servico').select('id').eq('id',o.id).maybeSingle();
+  if(check.error)throw check.error;
+  if(check.data)throw new Error('O servidor não confirmou a exclusão da OS.');
+  return;
+ }
  if(o.op==='rm'){const r=await sb.storage.from(BUCKET).remove(o.paths);if(r.error)throw r.error;return}
  if(o.t==='anexos'&&o.op==='up'){const b=await idb('readonly',s=>s.get(o.row.id));
   if(b){const r=await sb.storage.from(BUCKET).upload(o.row.caminho,b,{contentType:'image/jpeg',upsert:true});if(r.error)throw r.error}}
  const r=o.op==='del'?await sb.from(o.t).delete().eq('id',o.id):await sb.from(o.t).upsert(o.row);if(r.error)throw r.error}
 async function sync(manual){
- if(busy)return;busy=true;paint();
+ if(busy)return false;let queueDone=false;busy=true;paint();
  try{
   if(!sb||!P.user)throw new Error('Supabase não configurado ou sem login');
   /* sem sessão válida o servidor devolve listas vazias (regra de segurança), e isso apagaria a tela: então nem tenta */
   const ss=await sb.auth.getSession(),ses=ss.data&&ss.data.session;nosess=!ses&&!ss.error;if(!ses||ses.user.id!==P.user)throw new Error('sessão diferente do usuário ativo');
   while(S.q.length){const o=S.q[0];if(o.actor_id!==P.user)throw new Error('Há alterações offline antigas ou de outro usuário. Elas foram preservadas e não serão sincronizadas automaticamente.');await run(o);S.q.shift();save();if(o.t==='anexos'&&o.row)idb('readwrite',s=>s.delete(o.row.id)).catch(()=>{})}
+  queueDone=true;
   for(const t of T){const r=await sb.from(t).select('*');if(r.error){if(t==='anexos'&&['PGRST205','42P01'].includes(r.error.code))continue;throw r.error}
    S[t]=r.data; /* mantém o que foi criado ou apagado enquanto a leitura estava em andamento */
    S.q.forEach(o=>{if(o.t!==t||o.op==='rm')return;if(o.op==='del')S[t]=S[t].filter(x=>x.id!==o.id);else{const i=S[t].findIndex(x=>x.id===o.row.id);i<0?S[t].push(o.row):S[t][i]=o.row}})}
   await carregarUrlsFotos();save();online=true;dbold=false;if(manual)toast('Sincronizado com o Supabase')
  }catch(e){online=false;dbold=DBERR.includes(e&&e.code);if(manual)toast(nosess?'Sessão expirada. Toque em Sair e entre de novo para sincronizar.':dbold?'O banco do Supabase está desatualizado. Rode o supabase-setup.sql no SQL Editor.':'Servidor indisponível. Seus dados seguem salvos neste aparelho.')}
- busy=false;paint();if(P.user&&!D.open&&!typing())renderMain(false);if(online&&S.q.length)setTimeout(()=>sync(),300)}
+ busy=false;paint();if(P.user&&!D.open&&!typing())renderMain(false);if(online&&S.q.length)setTimeout(()=>sync(),300);return queueDone}
 function paint(){const p=$('#pill');if(!p)return;const n=S.q.length;
  p.className='pill'+(busy?' busy':'');p.title=dbold?'Rode o supabase-setup.sql no SQL Editor do Supabase':nosess?'Sessão expirada: toque em Sair e entre de novo':online?'Conectado ao Supabase':'Sem conexão com o servidor Supabase';
  p.innerHTML=`<span class="dot ${online?'on':'off'}"></span>${busy?'Sincronizando':nosess?'Sem login':dbold?'Banco desatualizado':online?'Online':'Offline'}${n?', '+n+' pendente'+(n>1?'s':''):''}<button data-a="sync" aria-label="Sincronizar agora"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-3-6.7M21 4v5h-5"/></svg></button>`}
@@ -399,7 +427,7 @@ const X={
  resolver:id=>gate(()=>{const o=S.ordens_servico.find(x=>x.id===id);if(o)formRev(o.veiculo_id,o)}),
  editarOS:id=>gate(()=>{const o=S.ordens_servico.find(x=>x.id===id);if(!o||!podeEditarOS(o))return toast('Você não tem permissão para editar esta OS.');formEditarOS(o)}),
  excluirOS:id=>gate(()=>{const o=S.ordens_servico.find(x=>x.id===id);if(!P.admin)return toast('Somente Marcos pode excluir OS.');if(!o)return;const ligada=S.revisoes.some(r=>r.os_id===id);modal(`<h3>Excluir esta OS?</h3><p>${esc(o.descricao)}</p>${ligada?'<p class="err">Esta OS já está vinculada a uma revisão. Para preservar o histórico, conclua a análise antes de excluir.</p>':'<p>Esta ação remove a OS e as fotos anexadas à abertura. Não pode ser desfeita.</p>'}<div class="ac"><button class="btn" data-a="close">Cancelar</button>${ligada?'':`<button class="btn dg" data-a="excluirOSOk" data-p="${id}">Excluir OS</button>`}</div>`)}),
- excluirOSOk:id=>{if(!P.admin)return toast('Somente Marcos pode excluir OS.');const o=S.ordens_servico.find(x=>x.id===id);if(!o)return;if(S.revisoes.some(r=>r.os_id===id))return toast('OS vinculada a uma revisão não pode ser excluída.');const fx=S.anexos.filter(a=>a.os_id===id),ids=new Set(fx.map(a=>a.id)),pendentes=new Set(S.q.filter(q=>q.t==='anexos'&&q.op==='up'&&q.row&&ids.has(q.row.id)).map(q=>q.row.id)),paths=fx.filter(a=>!pendentes.has(a.id)).map(a=>a.caminho);fx.forEach(a=>idb('readwrite',s=>s.delete(a.id)).catch(()=>{}));S.q=S.q.filter(q=>!(q.t==='anexos'&&q.row&&ids.has(q.row.id)));fx.forEach(a=>S.q.push({t:'anexos',op:'del',id:a.id,actor_id:P.user}));if(paths.length)S.q.push({t:'anexos',op:'rm',paths,actor_id:P.user});S.anexos=S.anexos.filter(a=>!ids.has(a.id));S.ordens_servico=S.ordens_servico.filter(x=>x.id!==id);S.q.push({t:'ordens_servico',op:'del',id,actor_id:P.user});save();D.close();renderMain(true);sync();toast('OS excluída')},
+ excluirOSOk:async id=>{if(!P.admin)return toast('Somente Marcos pode excluir OS.');if(busy)return toast('Aguarde a sincronização atual terminar antes de excluir.');const o=S.ordens_servico.find(x=>x.id===id);if(!o)return;if(S.revisoes.some(r=>r.os_id===id))return toast('OS vinculada a uma revisão não pode ser excluída.');const fx=S.anexos.filter(a=>a.os_id===id),ids=new Set(fx.map(a=>a.id)),pendentes=new Set(S.q.filter(q=>q.t==='anexos'&&q.op==='up'&&q.row&&ids.has(q.row.id)).map(q=>q.row.id)),paths=fx.filter(a=>!pendentes.has(a.id)).map(a=>a.caminho),queueId=rid();await Promise.all(fx.map(a=>idb('readwrite',s=>s.delete(a.id)).catch(()=>{})));fx.forEach(a=>{if(pendUrls[a.id]){URL.revokeObjectURL(pendUrls[a.id]);delete pendUrls[a.id]}delete signedFotoUrls[a.id];delete signedFotoExp[a.id]});S.q=S.q.filter(q=>{if(q.t==='ordens_servico'&&(q.id===id||(q.row&&q.row.id===id)))return false;if(q.t==='anexos'&&((q.row&&ids.has(q.row.id))||(q.id&&ids.has(q.id))))return false;return true});S.q.push({t:'ordens_servico',op:'osdel',id,attachment_ids:[...ids],paths,storage_paths_done:[],attachment_ids_done:[],queue_id:queueId,actor_id:P.user});S.anexos=S.anexos.filter(a=>!ids.has(a.id));S.ordens_servico=S.ordens_servico.filter(x=>x.id!==id);save();D.close();renderMain(true);await sync();const pendente=S.q.some(q=>q.queue_id===queueId);toast(pendente?'Exclusão pendente: o servidor não confirmou. Toque em sincronizar para tentar novamente.':'OS excluída e confirmada no servidor.')},
  excluir:id=>gate(()=>{const v=S.veiculos.find(x=>x.id===id),n=S.revisoes.filter(r=>r.veiculo_id===id).length;
   modal(`<h3>Excluir ${esc(v.placa)}?</h3><p>${esc(v.marca)} ${esc(v.modelo)} será removido com ${n} ${n===1?'revisão':'revisões'} e as OS dele, aqui e no Supabase. Esta ação não pode ser desfeita.</p><div class="ac"><button class="btn" data-a="close">Cancelar</button><button class="btn dg" data-a="excluirOk" data-p="${id}">Excluir veículo</button></div>`)}),
  excluirOk:id=>{
