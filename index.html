@@ -548,7 +548,7 @@ function formEditarOS(o){const v=S.veiculos.find(x=>x.id===o.veiculo_id);modal(`
 function app(anim,em){
  const A=$('#app');
  if(!P.user){A.innerHTML=`<div class="login">${mark('',84)}<h1 style="--i:1">Omega Service</h1><p class="mu" style="--i:2">Histórico de revisões da oficina</p>
- <form data-f="login" style="--i:3"><label>Usuário<input name="username" required minlength="3" maxlength="30" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus placeholder="ex.: marcos"></label><label>Senha<input type="password" name="pw" required autocomplete="current-password"></label><p class="err">${esc(lerr)}</p><button class="btn pri">Entrar</button></form>
+ <form data-f="login" style="--i:3"><label>Usuário<input name="username" required minlength="3" maxlength="30" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus placeholder="Seu usuário"></label><label>Senha<input type="password" name="pw" required autocomplete="current-password"></label><p class="err">${esc(lerr)}</p><button class="btn pri">Entrar</button></form>
  <p class="mu" style="font-size:14px">Depois do primeiro acesso, os dados deste usuário ficam guardados neste aparelho para uso offline.</p></div>`;return}
  A.innerHTML=`<header><div class="lg">${mark('',32)}Omega Service</div><div id="pill"></div><button class="hb" id="ins" data-a="instalar" ${ip?'':'hidden'}>Instalar</button><button class="hb" data-a="sair">Sair</button></header><div id="nav"></div><main id="main"></main>`;
  paint();paintHead();renderMain(true)}
