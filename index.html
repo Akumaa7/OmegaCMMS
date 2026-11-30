@@ -189,7 +189,20 @@ const del=(t,id)=>{if(!P.user)return toast('Entre com sua conta antes de registr
 const MSGFOTO='Não foi possível guardar as fotos neste aparelho. Salve sem elas ou tente com menos fotos.';
 const idb=(mode,fn)=>new Promise((ok,no)=>{const q=indexedDB.open('omega-fotos',1);q.onupgradeneeded=()=>q.result.createObjectStore('f');q.onerror=()=>no(q.error);
  q.onsuccess=()=>{const db=q.result,tx=db.transaction('f',mode),r=fn(tx.objectStore('f'));tx.oncomplete=()=>{db.close();ok(r&&r.result)};tx.onerror=tx.onabort=()=>{db.close();no(tx.error)}}});
-const pub=p=>SUPABASE_URL+'/storage/v1/object/public/'+BUCKET+'/'+p,fsrc=a=>pendUrls[a.id]||pub(a.caminho);
+let signedFotoUrls={},signedFotoExp={};
+const fsrc=a=>pendUrls[a.id]||signedFotoUrls[a.id]||'';
+async function carregarUrlsFotos(){
+ if(!sb||!P.user)return;
+ const agora=Date.now();
+ await Promise.all(S.anexos.map(async a=>{
+  if(pendUrls[a.id]||(signedFotoUrls[a.id]&&signedFotoExp[a.id]>agora+60000))return;
+  try{
+   const {data,error}=await sb.storage.from(BUCKET).createSignedUrl(a.caminho,3600);
+   if(error||!data?.signedUrl){delete signedFotoUrls[a.id];delete signedFotoExp[a.id];return}
+   signedFotoUrls[a.id]=data.signedUrl;signedFotoExp[a.id]=agora+3500000;
+  }catch(e){delete signedFotoUrls[a.id];delete signedFotoExp[a.id]}
+ }));
+}
 const fotosDe=f=>S.anexos.filter(f).sort((a,b)=>String(a.criado_em).localeCompare(String(b.criado_em)));
 async function shrink(file){
  let bmp=null,src,w,h;
@@ -213,7 +226,7 @@ async function guardarFotos(osId,revId,etapa){
 async function hidratar(){try{
  const ks=await idb('readonly',s=>s.getAllKeys()),need=new Set(S.q.filter(o=>o.t==='anexos'&&o.row).map(o=>o.row.id));
  for(const k of need){if(!ks.includes(k))continue;const b=await idb('readonly',s=>s.get(k));if(b)pendUrls[k]=URL.createObjectURL(b)}
- if(ks.length&&P.user&&!D.open)renderMain(false)}catch(e){}}
+ await carregarUrlsFotos();if(ks.length&&P.user&&!D.open)renderMain(false)}catch(e){}}
 const galeria=L=>L.length?`<div class="gl">${L.map(a=>`<button type="button" class="ft" data-a="foto" data-p="${a.id}" data-g="${L.map(x=>x.id).join(',')}"><img loading="lazy" src="${esc(fsrc(a))}" alt="${esc(a.legenda||'Foto anexada')}">${a.legenda?`<span>${esc(a.legenda)}</span>`:''}</button>`).join('')}</div>`:'';
 async function run(o){
  if(o.actor_id!==P.user)throw new Error('Ação offline pertence a outro usuário.');
@@ -231,7 +244,7 @@ async function sync(manual){
   for(const t of T){const r=await sb.from(t).select('*');if(r.error){if(t==='anexos'&&['PGRST205','42P01'].includes(r.error.code))continue;throw r.error}
    S[t]=r.data; /* mantém o que foi criado ou apagado enquanto a leitura estava em andamento */
    S.q.forEach(o=>{if(o.t!==t||o.op==='rm')return;if(o.op==='del')S[t]=S[t].filter(x=>x.id!==o.id);else{const i=S[t].findIndex(x=>x.id===o.row.id);i<0?S[t].push(o.row):S[t][i]=o.row}})}
-  save();online=true;dbold=false;if(manual)toast('Sincronizado com o Supabase')
+  await carregarUrlsFotos();save();online=true;dbold=false;if(manual)toast('Sincronizado com o Supabase')
  }catch(e){online=false;dbold=DBERR.includes(e&&e.code);if(manual)toast(nosess?'Sessão expirada. Toque em Sair e entre de novo para sincronizar.':dbold?'O banco do Supabase está desatualizado. Rode o supabase-setup.sql no SQL Editor.':'Servidor indisponível. Seus dados seguem salvos neste aparelho.')}
  busy=false;paint();if(P.user&&!D.open&&!typing())renderMain(false);if(online&&S.q.length)setTimeout(()=>sync(),300)}
 function paint(){const p=$('#pill');if(!p)return;const n=S.q.length;
@@ -381,7 +394,7 @@ const X={
  rmFoto:id=>{const i=stage.findIndex(s=>s.id===id);if(i<0)return;URL.revokeObjectURL(stage[i].url);stage.splice(i,1);const r=document.querySelector(`[data-row="${id}"]`);if(r)r.remove()},
  go:t=>{const f=()=>{if(t==='usuarios'&&!P.admin)return toast('Acesso restrito.');view.tab=t;view.id=null;renderMain(true);paintHead();scrollTo(0,0);if(t==='usuarios')carregarUsuarios()};t==='eq'?gate(f):f()},
  abrir:id=>{view.id=id||null;view.h=null;view.ex={};renderMain(true);scrollTo(0,0)},
- sair:async()=>{P={user:null,mec:false,admin:false,username:null};online=false;busy=false;nosess=false;lerr='';view={tab:'vei',id:null,q:''};S=seed();app();try{if(sb)await sb.auth.signOut({scope:'local'})}catch(e){toast('A tela foi encerrada, mas não foi possível confirmar a saída no servidor. Verifique a conexão.')}},
+ sair:async()=>{signedFotoUrls={};signedFotoExp={};P={user:null,mec:false,admin:false,username:null};online=false;busy=false;nosess=false;lerr='';view={tab:'vei',id:null,q:''};S=seed();app();try{if(sb)await sb.auth.signOut({scope:'local'})}catch(e){toast('A tela foi encerrada, mas não foi possível confirmar a saída no servidor. Verifique a conexão.')}},
  novoVei:()=>gate(()=>formVei()),editar:id=>gate(()=>formVei(S.veiculos.find(x=>x.id===id))),novaRev:id=>gate(()=>formRev(id)),novaOS:id=>formOS(id),
  resolver:id=>gate(()=>{const o=S.ordens_servico.find(x=>x.id===id);if(o)formRev(o.veiculo_id,o)}),
  editarOS:id=>gate(()=>{const o=S.ordens_servico.find(x=>x.id===id);if(!o||!podeEditarOS(o))return toast('Você não tem permissão para editar esta OS.');formEditarOS(o)}),
