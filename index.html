@@ -197,9 +197,9 @@ async function carregarUrlsFotos(){
  await Promise.all(S.anexos.map(async a=>{
   if(pendUrls[a.id]||(signedFotoUrls[a.id]&&signedFotoExp[a.id]>agora+60000))return;
   try{
-   const {data,error}=await sb.storage.from(BUCKET).createSignedUrl(a.caminho,3600);
+   const {data,error}=await sb.storage.from(BUCKET).createSignedUrl(a.caminho,600);
    if(error||!data?.signedUrl){delete signedFotoUrls[a.id];delete signedFotoExp[a.id];return}
-   signedFotoUrls[a.id]=data.signedUrl;signedFotoExp[a.id]=agora+3500000;
+   signedFotoUrls[a.id]=data.signedUrl;signedFotoExp[a.id]=agora+540000;
   }catch(e){delete signedFotoUrls[a.id];delete signedFotoExp[a.id]}
  }));
 }
