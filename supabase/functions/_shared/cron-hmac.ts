@@ -23,6 +23,14 @@ const compareJsonbKeys = (left: string, right: string): number => {
   return 0;
 };
 
+/** The cron endpoint accepts exactly one fixed operation, with no extra fields. */
+export const isCronRotationPayload = (value: unknown): value is { action: "rotate" } =>
+  value !== null &&
+  typeof value === "object" &&
+  !Array.isArray(value) &&
+  Object.keys(value).length === 1 &&
+  (value as Record<string, unknown>).action === "rotate";
+
 /** Compact JSON with PostgreSQL JSONB-compatible object-key ordering. */
 export const canonicalJson = (value: unknown): string => {
   if (Array.isArray(value)) {
