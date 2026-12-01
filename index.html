@@ -581,7 +581,6 @@ function motoristasRows(){
  const L=[...S.veiculos].filter(v=>!view.q||match(v,view.q)).sort((a,b)=>String(a.placa||'').localeCompare(String(b.placa||'')));
  if(!L.length)return `<p class="mu">${S.veiculos.length?`Nenhum veículo encontrado para “${esc(view.q)}”.`:'Nenhum veículo cadastrado.'}</p>`;
  return L.map(v=>`<button class="row" data-a="abrir" data-p="${v.id}">${plate(v.placa)}<span class="rt"><b>${esc(v.marca)} ${esc(v.modelo)}</b><span>${esc(v.ano||'—')}, ${esc(v.cor||'Cor não informada')}</span><span>Setor: ${esc(v.setor||'—')} · ${Number(v.km||0).toLocaleString('pt-BR')} km</span></span><span class="bg"><span class="mu">Ver histórico ›</span></span></button>`).join('')}
-}
 function motoristaVeiculo(){
  const v=S.veiculos.find(x=>x.id===view.id);if(!v){view.id=null;return motoristasLista()}
  const os=[...S.ordens_servico].filter(o=>o.veiculo_id===v.id).sort((a,b)=>String(b.aberta_em||b.data||'').localeCompare(String(a.aberta_em||a.data||'')));
