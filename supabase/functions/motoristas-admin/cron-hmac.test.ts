@@ -1,4 +1,4 @@
-import { canonicalJson, verifyCronHmac } from "../_shared/cron-hmac.ts";
+import { canonicalJson, isCronRotationPayload, verifyCronHmac } from "../_shared/cron-hmac.ts";
 
 const assert = (condition: boolean, message: string) => {
   if (!condition) throw new Error(message);
@@ -41,6 +41,14 @@ Deno.test("matches PostgreSQL JSONB key ordering recursively", () => {
     canonical === '{"a":5,"b":3,"z":1,"aa":2,"é":4,"action":"rotate","nested":{"x":2,"long":1}}',
     "canonical JSON must match PostgreSQL JSONB key ordering at every object depth",
   );
+});
+
+Deno.test("accepts only the exact cron rotation payload", () => {
+  assert(isCronRotationPayload({ action: "rotate" }), "valid cron payload was rejected");
+  assert(!isCronRotationPayload({ action: "rotate", extra: true }), "extra fields were accepted");
+  assert(!isCronRotationPayload({ action: "status" }), "wrong action was accepted");
+  assert(!isCronRotationPayload(null), "null payload was accepted");
+  assert(!isCronRotationPayload(["rotate"]), "array payload was accepted");
 });
 
 Deno.test("rejects a body altered after signing", async () => {
