@@ -308,7 +308,7 @@ Deno.serve(async (req: Request) => {
       .maybeSingle();
     if (targetError) return json({ error: "Não foi possível localizar a conta." }, 500);
     if (!target) return json({ error: "Usuário não encontrado." }, 404);
-    if (target.usuario === "motoristas" || target.tipo_perfil === "motorista") {
+    if (isSharedMotoristAccount(target)) {
       return json({ error: "A senha da conta compartilhada deve ser alterada pelo painel específico de motoristas, para manter o Auth e o Vault sincronizados." }, 409);
     }
 
