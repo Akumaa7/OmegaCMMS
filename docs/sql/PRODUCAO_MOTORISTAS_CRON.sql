@@ -62,10 +62,10 @@ BEGIN
 END
 $replace_job$;
 
--- Verifica a cada hora, mas motoristas-admin só renova quando completar 7 dias.
+-- Verifica a cada 5 minutos; motoristas-admin só renova quando completar 7 dias.
 SELECT cron.schedule(
   'omega-motoristas-password-rotation',
-  '0 * * * *',
+  '*/5 * * * *',
   $job$
   WITH request AS (
     SELECT
