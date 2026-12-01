@@ -1,0 +1,42 @@
+name: Edge Function security tests
+
+on:
+  pull_request:
+    paths:
+      - "supabase/functions/**"
+      - "index.html"
+      - "supabase/config.toml"
+      - "supabase/migrations/**"
+      - "docs/sql/**"
+      - ".github/workflows/edge-function-tests.yml"
+  push:
+    branches: [main, correcao-seguranca-motoristas-20261201]
+    paths:
+      - "supabase/functions/**"
+      - ".github/workflows/edge-function-tests.yml"
+
+jobs:
+  security-and-frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check Edge Functions
+        run: deno check supabase/functions/gerenciar-usuarios/index.ts supabase/functions/motoristas-dados/index.ts supabase/functions/motoristas-admin/index.ts
+      - name: Test Edge Function security helpers
+        run: deno test supabase/functions/
+      - name: Check frontend inline JavaScript syntax
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path('index.html').read_text()
+          scripts = re.findall(r'<script\b[^>]*>(.*?)</script>', html, re.I | re.S)
+          inline = [script for script in scripts if script.strip()]
+          if not inline:
+              raise SystemExit('No inline application script found')
+          Path('/tmp/omega-frontend.js').write_text(inline[-1])
+          PY
+          node --check /tmp/omega-frontend.js

@@ -4,8 +4,6 @@
 -- Não cria/recria tabelas operacionais, não apaga dados e não configura cron.
 -- Cron/Vault secrets/Edge Functions são etapas separadas do runbook.
 
-BEGIN;
-
 DO $preflight$
 BEGIN
   IF to_regclass('public.ordens_servico') IS NULL
@@ -40,6 +38,16 @@ ALTER TABLE public.omega_acessos
 
 ALTER TABLE public.omega_acessos
   ADD COLUMN IF NOT EXISTS tipo_perfil text NOT NULL DEFAULT 'mecanico';
+
+-- Migração segura de uma conta compartilhada preexistente, se houver.
+-- Em produção auditada ainda não existe essa conta; o UPDATE fica sem efeito.
+UPDATE public.omega_acessos
+SET tipo_perfil='motorista'
+WHERE usuario='motoristas' AND mecanico_id IS NULL;
+
+UPDATE public.omega_acessos
+SET tipo_perfil='administrador'
+WHERE pode_gerenciar_usuarios IS TRUE AND usuario <> 'motoristas';
 
 DO $constraint$
 BEGIN
@@ -136,7 +144,9 @@ $function$;
 REVOKE ALL ON FUNCTION omega_private.omega_pode_gerenciar_usuarios() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION omega_private.omega_pode_gerenciar_usuarios() TO authenticated;
 
--- Os RPCs abaixo só podem ser chamados pelo service_role (Edge Functions).
+-- Os RPCs abaixo são SECURITY DEFINER, mas EXECUTE é concedido exclusivamente a service_role.
+-- A autorização é feita pelos privilégios SQL (REVOKE de PUBLIC/anon/authenticated + GRANT service_role),
+-- compatível tanto com service_role legado quanto com as novas secret API keys.
 CREATE OR REPLACE FUNCTION public.omega_motoristas_set_secret(p_name text, p_secret text)
 RETURNS void
 LANGUAGE plpgsql
@@ -146,9 +156,6 @@ AS $function$
 DECLARE
   v_id uuid;
 BEGIN
-  IF coalesce(auth.jwt() ->> 'role', '') <> 'service_role' THEN
-    RAISE EXCEPTION 'not allowed';
-  END IF;
   IF p_name NOT IN ('omega_motoristas_password','omega_motoristas_cron_secret') THEN
     RAISE EXCEPTION 'invalid secret name';
   END IF;
@@ -175,9 +182,6 @@ AS $function$
 DECLARE
   v text;
 BEGIN
-  IF coalesce(auth.jwt() ->> 'role', '') <> 'service_role' THEN
-    RAISE EXCEPTION 'not allowed';
-  END IF;
   IF p_name NOT IN ('omega_motoristas_password','omega_motoristas_cron_secret') THEN
     RAISE EXCEPTION 'invalid secret name';
   END IF;

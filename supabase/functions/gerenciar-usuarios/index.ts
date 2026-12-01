@@ -1,6 +1,7 @@
 // Supabase Edge Function: gerenciar-usuarios
 // Deploy with JWT verification enabled. The service-role key is used only here.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { isSharedMotoristAccount } from "../_shared/motorist-access.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -124,6 +125,7 @@ Deno.serve(async (req: Request) => {
     const username = String(body.username ?? "").trim().toLowerCase();
     const name = String(body.name ?? "").trim();
     const password = String(body.password ?? "");
+    if (username === "motoristas") return json({ error: "Esse nome é reservado para o acesso compartilhado dos motoristas." }, 409);
     if (!usernamePattern.test(username)) {
       return json({ error: "Usuário deve ter 3 a 30 caracteres: letras minúsculas, números, ponto, hífen ou sublinhado." }, 400);
     }
@@ -255,11 +257,14 @@ Deno.serve(async (req: Request) => {
 
     const { data: target, error: targetError } = await admin
       .from("omega_acessos")
-      .select("user_id, ativo")
+      .select("user_id, usuario, tipo_perfil, ativo")
       .eq("user_id", userId)
       .maybeSingle();
     if (targetError) return json({ error: "Não foi possível localizar a conta." }, 500);
     if (!target) return json({ error: "Usuário não encontrado." }, 404);
+    if (isSharedMotoristAccount(target)) {
+      return json({ error: "A conta compartilhada dos motoristas só pode ser administrada pelo painel específico de motoristas." }, 409);
+    }
 
     const { error: authUpdateError } = await admin.auth.admin.updateUserById(userId, {
       ban_duration: active ? "none" : "876000h",
@@ -298,11 +303,14 @@ Deno.serve(async (req: Request) => {
     }
     const { data: target, error: targetError } = await admin
       .from("omega_acessos")
-      .select("user_id")
+      .select("user_id, usuario, tipo_perfil")
       .eq("user_id", userId)
       .maybeSingle();
     if (targetError) return json({ error: "Não foi possível localizar a conta." }, 500);
     if (!target) return json({ error: "Usuário não encontrado." }, 404);
+    if (isSharedMotoristAccount(target)) {
+      return json({ error: "A senha da conta compartilhada deve ser alterada pelo painel específico de motoristas, para manter o Auth e o Vault sincronizados." }, 409);
+    }
 
     const { error } = await admin.auth.admin.updateUserById(userId, { password });
     if (error) return json({ error: "Não foi possível redefinir a senha. Confira as regras de senha do Supabase." }, 400);
