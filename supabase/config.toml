@@ -1,2 +1,10 @@
+# Configuração das Edge Functions OmegaCMMS
 [functions.gerenciar-usuarios]
 verify_jwt = true
+
+[functions.motoristas-dados]
+verify_jwt = true
+
+# A função valida internamente JWT de usuário ou chamada publishable + HMAC.
+[functions.motoristas-admin]
+verify_jwt = false
