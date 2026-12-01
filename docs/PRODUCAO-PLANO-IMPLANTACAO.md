@@ -10,7 +10,7 @@ Branch de correção: `correcao-seguranca-motoristas-20261201`.
 - Projeto de teste não deve ser usado como destino de chamadas ou secrets de produção.
 
 ## Conteúdo preparado nesta branch
-- Migration incremental `20261201020203_omega_runtime_alignment.sql`.
+- Migrations incrementais `20261201020203_omega_runtime_alignment.sql` e `20261201105147_fix_motoristas_admin_profile.sql`.
 - Edge Functions `gerenciar-usuarios`, `motoristas-dados` e `motoristas-admin` preparadas nesta branch; ainda precisam ser implantadas no projeto de teste para validação ponta a ponta do código exato do PR.
 - `supabase/config.toml` com verificação JWT alinhada ao desenho das funções.
 - Script de cron HMAC com pré-validação de extensões, secrets e migration.
@@ -21,7 +21,8 @@ Branch de correção: `correcao-seguranca-motoristas-20261201`.
 ## Compatibilidade verificada
 - Produção possui as tabelas operacionais, as funções `omega_private.omega_usuario_ativo()` e `omega_private.omega_pode_gerenciar_usuarios()`, e Supabase Vault.
 - Os dois registros atuais em `omega_acessos` estão ativos e possuem `mecanico_id`; a migration os classifica conforme `pode_gerenciar_usuarios` (administrador ou mecânico). Se uma conta `motoristas` preexistente estiver sem `mecanico_id`, ela é classificada como motorista antes da constraint.
-- A migration corrigida foi executada no projeto de teste dentro de transação com `ROLLBACK`; não persistiu alterações. O teste valida a sintaxe/compatibilidade, não a implantação funcional nem a recuperação de backup.
+- A migration de alinhamento `20261201020203` foi aplicada no projeto de teste e consta no histórico; a classificação inicial de Marcos permaneceu como `mecanico` apesar de `pode_gerenciar_usuarios=true`, sinal de que o ambiente tinha uma versão anterior do SQL sob o mesmo identificador.
+- Foi criada e aplicada no TESTE a migration corretiva `20261201105147_fix_motoristas_admin_profile.sql`. Resultado validado: Marcos `administrador`, motorista `motorista`, vínculos preservados. Essa migration também será aplicada à produção após a migration de alinhamento; é idempotente.
 - Em produção, `pg_cron` 1.6.4 e `pg_net` 0.20.4 estão disponíveis, mas ainda não instalados; `pgcrypto` 1.3 já está instalado.
 - A auditoria somente leitura encontrou 1 objeto JPEG em `storage.objects` no bucket `os-fotos` (caminho sob `null/`) e 0 linhas em `public.anexos`. Não há linha correspondente no catálogo; pode ser um objeto órfão ou foto de revisão sem metadado. Preservar no backup e não apagar.
 - O dump completo `02-data.sql` foi criptografado com GPG AES-256; a descriptografia foi comparada byte a byte (`GPG_OK`) e o manifesto SHA-256 validou todos os 10 arquivos.
@@ -44,7 +45,7 @@ Branch de correção: `correcao-seguranca-motoristas-20261201`.
 6. Conferir o diff final e o histórico de migrations antes de aplicar.
 
 ## Ordem de implantação quando os bloqueios forem liberados
-1. Aplicar a migration incremental e conferir colunas, constraint, índices, tabela de configuração, funções e grants.
+1. Aplicar as migrations `20261201020203` e `20261201105147` em ordem; conferir colunas, constraints, índices, tabela de configuração, funções, grants e perfis existentes.
 2. Publicar as três Edge Functions conforme `supabase/config.toml`.
 3. Fazer testes autenticados administrativos e de motorista antes de publicar o frontend.
 4. Habilitar extensões, criar secrets de produção e configurar o cron HMAC por último.
