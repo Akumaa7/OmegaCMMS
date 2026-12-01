@@ -23,6 +23,8 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
+      - name: Type-check Edge Functions
+        run: deno check supabase/functions/gerenciar-usuarios/index.ts supabase/functions/motoristas-dados/index.ts supabase/functions/motoristas-admin/index.ts
       - name: Test Edge Function security helpers
         run: deno test supabase/functions/
       - name: Check frontend inline JavaScript syntax
