@@ -41,6 +41,12 @@ ALTER TABLE public.omega_acessos
 ALTER TABLE public.omega_acessos
   ADD COLUMN IF NOT EXISTS tipo_perfil text NOT NULL DEFAULT 'mecanico';
 
+-- Migração segura de uma conta compartilhada preexistente, se houver.
+-- Em produção auditada ainda não existe essa conta; o UPDATE fica sem efeito.
+UPDATE public.omega_acessos
+SET tipo_perfil='motorista'
+WHERE usuario='motoristas' AND mecanico_id IS NULL;
+
 DO $constraint$
 BEGIN
   IF NOT EXISTS (
