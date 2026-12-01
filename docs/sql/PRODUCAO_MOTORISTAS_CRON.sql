@@ -3,14 +3,14 @@
 -- 1) aplicar PRODUCAO_RUNTIME_ALIGNMENT.sql;
 -- 2) implantar motoristas-admin com verify_jwt=false e autenticação interna validada;
 -- 3) executar a ação setup como Marcos (isso cria omega_motoristas_cron_secret);
--- 4) criar no Vault os secrets project_url e publishable_key com valores exclusivos de PRODUÇÃO.
+-- 4) criar no Vault os secrets project_url e secret_key com valores exclusivos de PRODUÇÃO.
 --
 -- Não contém URLs, chaves ou senhas em texto. Não copiar o job do projeto de teste.
 
 DO $preflight$
 DECLARE
   v_project_url text;
-  v_publishable_key text;
+  v_secret_key text;
   v_cron_secret text;
 BEGIN
   IF to_regprocedure('cron.schedule(text,text,text)') IS NULL
@@ -36,10 +36,10 @@ BEGIN
   END IF;
 
   SELECT decrypted_secret INTO v_project_url FROM vault.decrypted_secrets WHERE name='project_url' LIMIT 1;
-  SELECT decrypted_secret INTO v_publishable_key FROM vault.decrypted_secrets WHERE name='publishable_key' LIMIT 1;
+  SELECT decrypted_secret INTO v_secret_key FROM vault.decrypted_secrets WHERE name='secret_key' LIMIT 1;
   SELECT decrypted_secret INTO v_cron_secret FROM vault.decrypted_secrets WHERE name='omega_motoristas_cron_secret' LIMIT 1;
 
-  IF coalesce(v_project_url,'') = '' OR coalesce(v_publishable_key,'') = ''
+  IF coalesce(v_project_url,'') = '' OR coalesce(v_secret_key,'') = ''
      OR coalesce(v_cron_secret,'') = '' OR length(v_cron_secret) < 20 THEN
     RAISE EXCEPTION 'Secrets de produção ausentes ou inválidos no Vault. Não agendando.';
   END IF;
@@ -85,7 +85,7 @@ SELECT cron.schedule(
       'apikey',(
         SELECT decrypted_secret
         FROM vault.decrypted_secrets
-        WHERE name='publishable_key'
+        WHERE name='secret_key'
         LIMIT 1
       ),
       'x-omega-cron-timestamp',request.ts::text,
@@ -114,7 +114,7 @@ SELECT cron.schedule(
 --              WHERE jobname='omega-motoristas-password-rotation')
 -- ORDER BY start_time DESC LIMIT 10;
 
--- Segurança: a fila do pg_net contém somente a publishable key (pública),
+-- Segurança: a fila do pg_net contém somente a secret key (pública),
 -- timestamp e assinatura HMAC temporária. O segredo de assinatura nunca é enviado.
 -- A função receptora aceita a assinatura por até 300 segundos e a operação
 -- rotate é idempotente: após uma rotação bem-sucedida, chamadas repetidas são ignoradas.
