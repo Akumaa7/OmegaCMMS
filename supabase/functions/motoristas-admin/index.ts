@@ -7,7 +7,7 @@ const email="motoristas@usuarios.omega.invalid";
 Deno.serve(async(req)=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
  if(req.method!=="POST")return json({error:"Método não permitido."},405);
- const {data:ctx,error:ctxError}=await createSupabaseContext(req,{auth:["user","publishable"]});
+ const {data:ctx,error:ctxError}=await createSupabaseContext(req,{auth:["user","secret"]});
  if(ctxError)return json(ctxError.toJSON(),ctxError.status);
  const admin=ctx.supabaseAdmin;
  let bodyText="",body:any={};
@@ -15,7 +15,7 @@ Deno.serve(async(req)=>{
  // HMAC usa JSON canônico para não depender dos espaços adicionados pelo serializador JSONB do PostgreSQL.
  const canonicalBody=canonicalJson(body);
  const action=String(body.action||"");
- const cronCall=ctx.authMode==="publishable";
+ const cronCall=ctx.authMode==="secret";
  if(cronCall){
   const timestamp=req.headers.get("x-omega-cron-timestamp")||"";
   const signature=req.headers.get("x-omega-cron-signature")||"";
