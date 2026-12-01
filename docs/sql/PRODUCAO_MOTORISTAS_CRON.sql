@@ -79,7 +79,7 @@ SELECT cron.schedule(
       'x-omega-cron-timestamp',request.ts::text,
       'x-omega-cron-signature',encode(
         extensions.hmac(
-          convert_to(request.ts::text || '.' || request.body::text,'UTF8'),
+          convert_to(request.ts::text || '.' || '{"action":"rotate"}','UTF8'),
           convert_to(request.signing_secret,'UTF8'),
           'sha256'
         ),
