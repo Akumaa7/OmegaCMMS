@@ -2,7 +2,7 @@
 
 Este roteiro é obrigatório antes de publicar migration, Edge Functions, cron ou frontend em produção. Executar primeiro no projeto de teste com contas próprias de teste. Não usar dados ou credenciais reais em screenshots, logs ou commits.
 
-A chamada automática do cron usa uma secret API key do Supabase (não publishable), guardada no Vault como secret_key, e também exige HMAC. A secret API key deve ser criada especificamente para produção no Dashboard e nunca deve entrar no frontend ou no GitHub.
+A chamada automática do cron usa uma Secret API Key do Supabase (não publishable), guardada no Vault como `secret_key`, e também exige HMAC. Como a função usa `auth: ["user", "secret"]`, a chave API deve ser a Secret API Key chamada `default` do projeto. O nome `secret_key` é apenas o nome do item no Vault. Criar/confirmar a chave no Dashboard do projeto correspondente; nunca colocá-la no frontend, GitHub ou chat. Para TESTE e PRODUÇÃO, usar chaves e Vaults separados.
 
 ## Testes automatizados incluídos
 
@@ -14,7 +14,7 @@ deno test supabase/functions/motoristas-admin/cron-hmac.test.ts
 
 Coberturas: assinatura HMAC válida; canonicalização do JSON com espaços (como o texto produzido por JSONB); rejeição de corpo adulterado; rejeição de timestamp fora da janela de 300 segundos; rejeição de assinatura e timestamp malformados.
 
-O GitHub Actions executa essa suíte em alterações nas Edge Functions.
+O GitHub Actions executa essa suíte em alterações nas Edge Functions. Os testes unitários não substituem uma chamada ponta a ponta ao endpoint com a Secret API Key real do projeto de teste.
 
 ## Matriz manual — conta compartilhada de motoristas
 
@@ -42,7 +42,7 @@ O GitHub Actions executa essa suíte em alterações nas Edge Functions.
 
 - O painel de usuários apresenta estado, senha atual e validade da conta compartilhada.
 - A ação de criação/primeira configuração retorna a senha e grava o segredo correspondente no Vault.
-- O Vault contém uma secret API key exclusiva do projeto, com nome secret_key; a função aceita a chamada do cron em modo secret e valida também o HMAC.
+- O Vault contém a Secret API Key `default` exclusiva do projeto sob o nome `secret_key`; a função aceita a chamada do cron em modo `secret` e valida também o HMAC.
 - A ação de rotação manual atualiza Auth, Vault e validade.
 - Falha ao salvar o segredo no Vault deve tentar restaurar a senha anterior no Auth.
 - Falha ao atualizar o perfil ou a validade deve executar rollback compensatório e emitir mensagem de recuperação se qualquer compensação falhar.
