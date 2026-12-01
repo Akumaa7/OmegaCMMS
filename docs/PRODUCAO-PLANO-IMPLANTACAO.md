@@ -26,7 +26,7 @@ Branch de correção: `correcao-seguranca-motoristas-20261201`.
 - O HMAC agora assina JSON canônico; o script SQL e a função usam a mesma representação compacta, eliminando divergência de espaços do JSONB.
 - A suíte Deno cobre assinatura válida, corpo adulterado, timestamp expirado e formato inválido; o workflow GitHub Actions executa os testes.
 - Produção ainda não possui `pg_cron` nem `pg_net`; o cron não pode ser instalado antes de habilitar e validar essas extensões.
-- O job do teste não deve ser copiado. URL, publishable key e segredo HMAC devem ser criados especificamente para produção.
+- O job do teste não deve ser copiado. URL, secret API key e segredo HMAC devem ser criados especificamente para produção.
 
 ## Bloqueios antes de qualquer deploy
 1. Concluir backup manual e validar recuperação; incluir dados Auth e objetos do bucket Storage separadamente. O dump público atual, isoladamente, não é recuperação completa.
