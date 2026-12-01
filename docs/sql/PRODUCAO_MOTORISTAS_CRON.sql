@@ -8,6 +8,10 @@
 -- Não contém URLs, chaves ou senhas em texto. Não copiar o job do projeto de teste.
 
 DO $preflight$
+DECLARE
+  v_project_url text;
+  v_publishable_key text;
+  v_cron_secret text;
 BEGIN
   IF to_regprocedure('cron.schedule(text,text,text)') IS NULL
      OR to_regprocedure('cron.unschedule(bigint)') IS NULL THEN
@@ -26,10 +30,21 @@ BEGIN
     RAISE EXCEPTION 'pgcrypto/ HMAC não está disponível no schema extensions.';
   END IF;
 
-  IF NOT EXISTS (SELECT 1 FROM vault.secrets WHERE name='project_url')
-     OR NOT EXISTS (SELECT 1 FROM vault.secrets WHERE name='publishable_key')
-     OR NOT EXISTS (SELECT 1 FROM vault.secrets WHERE name='omega_motoristas_cron_secret') THEN
-    RAISE EXCEPTION 'Faltam secrets de produção no Vault. Não agendando.';
+  IF to_regclass('public.omega_motoristas_config') IS NULL
+     OR to_regprocedure('public.omega_motoristas_get_secret(text)') IS NULL THEN
+    RAISE EXCEPTION 'A migration de alinhamento ainda não foi aplicada.';
+  END IF;
+
+  SELECT decrypted_secret INTO v_project_url FROM vault.decrypted_secrets WHERE name='project_url' LIMIT 1;
+  SELECT decrypted_secret INTO v_publishable_key FROM vault.decrypted_secrets WHERE name='publishable_key' LIMIT 1;
+  SELECT decrypted_secret INTO v_cron_secret FROM vault.decrypted_secrets WHERE name='omega_motoristas_cron_secret' LIMIT 1;
+
+  IF coalesce(v_project_url,'') = '' OR coalesce(v_publishable_key,'') = ''
+     OR coalesce(v_cron_secret,'') = '' OR length(v_cron_secret) < 20 THEN
+    RAISE EXCEPTION 'Secrets de produção ausentes ou inválidos no Vault. Não agendando.';
+  END IF;
+  IF v_project_url NOT LIKE 'https://%' THEN
+    RAISE EXCEPTION 'project_url deve ser uma URL HTTPS válida.';
   END IF;
 END
 $preflight$;
@@ -39,14 +54,11 @@ DO $replace_job$
 DECLARE
   v_jobid bigint;
 BEGIN
-  SELECT jobid INTO v_jobid
-  FROM cron.job
-  WHERE jobname='omega-motoristas-password-rotation'
-  LIMIT 1;
-
-  IF v_jobid IS NOT NULL THEN
+  FOR v_jobid IN
+    SELECT jobid FROM cron.job WHERE jobname='omega-motoristas-password-rotation'
+  LOOP
     PERFORM cron.unschedule(v_jobid);
-  END IF;
+  END LOOP;
 END
 $replace_job$;
 
@@ -67,7 +79,12 @@ SELECT cron.schedule(
       FROM vault.decrypted_secrets
       WHERE name='project_url'
       LIMIT 1
-    ) || '/functions/v1/motoristas-admin',
+    rtrim((
+      SELECT decrypted_secret
+      FROM vault.decrypted_secrets
+      WHERE name='project_url'
+      LIMIT 1
+    ), '/') || '/functions/v1/motoristas-admin',
     headers := jsonb_build_object(
       'Content-Type','application/json',
       'apikey',(
