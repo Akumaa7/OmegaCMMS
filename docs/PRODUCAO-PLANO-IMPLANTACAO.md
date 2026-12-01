@@ -26,14 +26,14 @@ Branch de correção: `correcao-seguranca-motoristas-20261201`.
 - O HMAC agora assina JSON canônico; o script SQL e a função usam a mesma representação compacta, eliminando divergência de espaços do JSONB.
 - A suíte Deno cobre assinatura válida, corpo adulterado, timestamp expirado e formato inválido; o workflow GitHub Actions executa os testes.
 - Produção ainda não possui `pg_cron` nem `pg_net`; o cron não pode ser instalado antes de habilitar e validar essas extensões.
-- O job do teste não deve ser copiado. URL, secret API key e segredo HMAC devem ser criados especificamente para produção.
+- O job do teste não deve ser copiado. Criar no Vault de produção os secrets project_url e secret_key com valores exclusivos de produção; a ação setup cria omega_motoristas_cron_secret e omega_motoristas_password. A secret API key deve ser criada no Dashboard do projeto de produção e nunca colocada no frontend ou no GitHub.
 
 ## Bloqueios antes de qualquer deploy
 1. Concluir backup manual e validar recuperação; incluir dados Auth e objetos do bucket Storage separadamente. O dump público atual, isoladamente, não é recuperação completa.
 2. Executar teste autenticado real com conta administrativa e conta motorista, incluindo login, leitura, negação de acesso direto e invalidação de sessão.
 3. Fazer smoke test de OS, reabertura, reincidência, revisão e anexos com contas reais de teste, conforme `docs/MOTORISTAS-SEGURANCA-TESTES.md`.
 4. Confirmar no Dashboard Supabase a disponibilidade e o schema suportado de `pg_cron` e `pg_net`. Não instalar se a extensão não estiver disponível para o projeto.
-5. Criar secrets exclusivos de produção no Vault; nunca copiar secrets do projeto de teste.
+5. Criar uma secret API key exclusiva no Dashboard de produção e guardar project_url e secret_key no Vault. A ação setup de Marcos gera os segredos HMAC e senha. Nunca copiar secrets do projeto de teste.
 6. Conferir o diff final e o histórico de migrations antes de aplicar.
 
 ## Ordem de implantação quando os bloqueios forem liberados
