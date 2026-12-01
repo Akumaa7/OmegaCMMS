@@ -425,7 +425,7 @@ const X={
   modal(`<img class="big" data-a="close" src="${esc(fsrc(a))}" alt="${esc(a.legenda||'Foto anexada')}">${a.legenda?`<p style="margin:10px 0 0">${esc(a.legenda)}</p>`:''}<div class="ac" style="align-items:center">${g.length>1?`<span class="mu" style="margin-right:auto">${k+1} de ${g.length}</span>`:''}${nv(-1,'Anterior')}${nv(1,'Próxima')}<button class="btn" data-a="close">Fechar</button></div>`)},
 
  rmFoto:id=>{const i=stage.findIndex(s=>s.id===id);if(i<0)return;URL.revokeObjectURL(stage[i].url);stage.splice(i,1);const r=document.querySelector(`[data-row="${id}"]`);if(r)r.remove()},
- go:t=>{const f=()=>{if(t==='usuarios'&&!P.admin)return toast('Acesso restrito.');view.tab=t;view.id=null;renderMain(true);paintHead();scrollTo(0,0);if(t==='usuarios')carregarUsuarios()};t==='eq'?gate(f):f()},
+ go:t=>{const f=()=>{if(P.role==='motorista')return toast('Acesso restrito.');if(t==='usuarios'&&!P.admin)return toast('Acesso restrito.');view.tab=t;view.id=null;renderMain(true);paintHead();scrollTo(0,0);if(t==='usuarios')carregarUsuarios()};t==='eq'?gate(f):f()},
  abrir:id=>{view.id=id||null;view.h=null;view.ex={};renderMain(true);scrollTo(0,0)},
  sair:async()=>{signedFotoUrls={};signedFotoExp={};P={user:null,mec:false,admin:false,username:null};online=false;busy=false;nosess=false;lerr='';view={tab:'vei',id:null,q:''};S=seed();app();try{if(sb)await sb.auth.signOut({scope:'local'})}catch(e){toast('A tela foi encerrada, mas não foi possível confirmar a saída no servidor. Verifique a conexão.')}},
  novoVei:()=>gate(()=>formVei()),editar:id=>gate(()=>formVei(S.veiculos.find(x=>x.id===id))),novaRev:id=>gate(()=>formRev(id)),novaOS:id=>formOS(id),
