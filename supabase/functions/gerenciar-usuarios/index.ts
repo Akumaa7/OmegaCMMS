@@ -49,12 +49,12 @@ Deno.serve(async (req: Request) => {
   // A permissão é consultada no banco a cada chamada. Nunca confiar em metadata do JWT.
   const { data: caller, error: callerError } = await admin
     .from("omega_acessos")
-    .select("user_id, mecanico_id, usuario, ativo, pode_gerenciar_usuarios")
+    .select("user_id, mecanico_id, usuario, ativo, pode_gerenciar_usuarios, tipo_perfil")
     .eq("user_id", authData.user.id)
     .maybeSingle();
 
   if (callerError) return json({ error: "Não foi possível validar as permissões." }, 500);
-  if (!caller?.ativo || !caller.pode_gerenciar_usuarios) {
+  if (!caller?.ativo || !caller.pode_gerenciar_usuarios || caller.tipo_perfil === "motorista") {
     return json({ error: "Apenas um administrador ativo pode gerenciar usuários." }, 403);
   }
 
@@ -100,7 +100,8 @@ Deno.serve(async (req: Request) => {
   if (action === "list") {
     const { data: accessRows, error } = await admin
       .from("omega_acessos")
-      .select("user_id, mecanico_id, usuario, pode_gerenciar_usuarios, ativo, criado_em")
+      .select("user_id, mecanico_id, usuario, pode_gerenciar_usuarios, ativo, criado_em, tipo_perfil")
+      .neq("tipo_perfil", "motorista")
       .order("usuario");
     if (error) return json({ error: "Não foi possível listar os usuários." }, 500);
 
