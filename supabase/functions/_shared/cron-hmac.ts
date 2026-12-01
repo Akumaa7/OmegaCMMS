@@ -10,8 +10,32 @@ const equalHex = (left: string, right: string) => {
   return difference === 0;
 };
 
-/** Produces the compact JSON representation shared by Edge Function and pg_net. */
-export const canonicalJson = (value: unknown): string => JSON.stringify(value);
+const encoder = new TextEncoder();
+
+// PostgreSQL JSONB orders object keys by UTF-8 byte length, then byte value.
+const compareJsonbKeys = (left: string, right: string): number => {
+  const a = encoder.encode(left);
+  const b = encoder.encode(right);
+  if (a.length !== b.length) return a.length - b.length;
+  for (let index = 0; index < a.length; index++) {
+    if (a[index] !== b[index]) return a[index] - b[index];
+  }
+  return 0;
+};
+
+/** Compact JSON with PostgreSQL JSONB-compatible object-key ordering. */
+export const canonicalJson = (value: unknown): string => {
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => canonicalJson(item)).join(",")}]`;
+  }
+  if (value !== null && typeof value === "object") {
+    const object = value as Record<string, unknown>;
+    return `{${Object.keys(object).sort(compareJsonbKeys).map((key) =>
+      `${JSON.stringify(key)}:${canonicalJson(object[key])}`
+    ).join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+};
 
 export async function verifyCronHmac(
   secret: string,
@@ -29,7 +53,7 @@ export async function verifyCronHmac(
 
   const key = await crypto.subtle.importKey(
     "raw",
-    new TextEncoder().encode(secret),
+    encoder.encode(secret),
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign"],
@@ -37,7 +61,7 @@ export async function verifyCronHmac(
   const mac = await crypto.subtle.sign(
     "HMAC",
     key,
-    new TextEncoder().encode(timestamp + "." + canonicalBody),
+    encoder.encode(timestamp + "." + canonicalBody),
   );
   return equalHex(toHex(mac), signature.toLowerCase());
 }
