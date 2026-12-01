@@ -289,14 +289,15 @@ function info(v){
  const km=maxKnown([v.km,...rs.map(r=>r.km)]),hs=maxKnown([v.hs,...rs.map(r=>r.hs)]);
  const pk=v.prox_km!=null?v.prox_km:(u&&u.prox_km),ph=v.prox_hs!=null?v.prox_hs:(u&&u.prox_hs),pd=v.prox_data||u&&u.prox_data;
  const d=pd?(new Date(pd)-new Date(hoje()))/864e5:null;
- let stKm='sem',stHs='sem';
- if(pk!=null||d!==null){stKm='ok';if((pk!=null&&km!=null&&km>=pk)||(d!==null&&d<0))stKm='venc';else if((pk!=null&&km!=null&&pk-km<=1000)||(d!==null&&d<=30))stKm='prox'}
- if(ph!=null||d!==null){stHs='ok';if((ph!=null&&hs!=null&&hs>=ph)||(d!==null&&d<0))stHs='venc';else if(d!==null&&d<=30)stHs='prox'}
- const rank={sem:0,ok:1,prox:2,venc:3},states=[stKm,stHs].filter(x=>x!=='sem');
+ const statusContador=(leitura,proxima,faixa)=>proxima==null?'sem':leitura==null?'ok':leitura>=proxima?'venc':faixa!=null&&proxima-leitura<=faixa?'prox':'ok';
+ const stKm=statusContador(km,pk,1000),stHs=statusContador(hs,ph,null);
+ const stData=d===null?'sem':d<0?'venc':d<=30?'prox':'ok';
+ const rank={sem:0,ok:1,prox:2,venc:3},states=[stKm,stHs,stData].filter(x=>x!=='sem');
  let st=states.length?states.sort((a,b)=>rank[b]-rank[a])[0]:(u?'ok':'sem');
- return{rs,km,hs,u,st,stKm,stHs,pk,ph,pd}
+ return{rs,km,hs,u,st,stKm,stHs,stData,pk,ph,pd}
 }
-const ST={sem:['Sem revisões','mu'],ok:['Em dia','ok'],prox:['Revisão próxima','wn'],venc:['Revisão vencida','er']};
+const ST={sem:['Sem intervalo','mu'],ok:['Em dia','ok'],prox:['Revisão próxima','wn'],venc:['Revisão vencida','er']};
+const counterBadges=i=>[['KM','stKm'],['HS','stHs'],['Data','stData']].filter(([,k])=>i[k]!=='sem').map(([n,k])=>`<em class="bd b-${ST[i[k]][1]}">${n}: ${ST[i[k]][0]}</em>`).join('');
 const plate=(p,c)=>`<span class="pl ${c||''}"><i>BRASIL</i><b>${esc(p)}</b></span>`;
 let dbold=false;
 let adminUsersCache=[];
@@ -534,7 +535,7 @@ function formVei(v){v=v||{};const g=k=>esc(v[k]==null?'':v[k]);modal(`<form data
  <div class="g2"><label>Placa<input name="placa" required maxlength="8" placeholder="ABC1D23" value="${g('placa')}" style="text-transform:uppercase"></label><label>Chassi (17 caracteres)<input name="chassi" maxlength="17" value="${g('chassi')}" style="text-transform:uppercase"></label></div>
  <div class="g2"><label>Marca<input name="marca" required value="${g('marca')}"></label><label>Modelo<input name="modelo" required value="${g('modelo')}"></label></div>
  <div class="g2"><label>Ano<input name="ano" type="number" min="1980" max="2100" required value="${g('ano')}"></label><label>Cor<input name="cor" required value="${g('cor')}"></label></div>
- <div class="g2"><label>KM atual<input name="km" type="number" min="0" step="1" value="${g('km')}"></label><label>HS atual<input name="hs" type="number" min="0" step="0.1" value="${g('hs')}" placeholder="Horímetro (h)"></label></div>
+ <div class="g2"><label>KM atual<input name="km" type="number" min="0" step="1" value="${info(v).km??''}"></label><label>HS atual<input name="hs" type="number" min="0" step="0.1" value="${info(v).hs??''}" placeholder="Horímetro (h)"></label></div>
  <label>Setor ou identificação<input name="setor" value="${g('setor')}"></label>
  <div class="g2"><label>Próxima revisão (KM)<input name="pkm" type="number" min="0" step="1" value="${g('prox_km')}"></label><label>Próxima revisão (HS)<input name="phs" type="number" min="0" step="0.1" value="${g('prox_hs')}"></label></div>
  <label>Próxima revisão (data)<input name="pdata" type="date" value="${g('prox_data')}"></label>
@@ -543,7 +544,7 @@ function formVei(v){v=v||{};const g=k=>esc(v[k]==null?'':v[k]);modal(`<form data
 function formRev(vid,o){const v=S.veiculos.find(x=>x.id===vid);
  modal(`<form data-f="rev"><input type="hidden" name="vid" value="${vid}"><input type="hidden" name="os" value="${o?o.id:''}"><h3>${o?'Resolver OS e registrar revisão':'Nova revisão'}</h3><p class="mu">${esc(v.placa)}, ${esc(v.marca)} ${esc(v.modelo)}</p>
  <div class="g2"><label>Tipo<select name="tipo"><option value="preventiva">Preventiva</option><option value="corretiva" ${o?'selected':''}>Corretiva</option></select></label><label>Data<input type="date" name="data" value="${hoje()}" max="${hoje()}" required></label></div>
- <div class="g2"><label>KM na revisão<input type="number" name="km" min="0" step="1" value="${info(v).km??''}"></label><label>HS na revisão<input type="number" name="hs" min="0" step="0.1" value="${info(v).hs??''}"></label></div>
+ <div class="g2"><label>KM na revisão<input type="number" name="km" min="0" step="1" value="${o&&o.km!=null?o.km:info(v).km??''}"></label><label>HS na revisão<input type="number" name="hs" min="0" step="0.1" value="${o&&o.hs!=null?o.hs:info(v).hs??''}"></label></div>
  <label>O que foi feito<textarea name="desc" rows="3" required>${o?esc('Resposta à OS: '+o.descricao+'\n'):''}</textarea></label>
  ${catChips(o?catDe(o):null)}<div id="rb"></div><div id="cr" hidden><label>Causa raiz (obrigatória a partir da 3ª ocorrência)<textarea name="causa" rows="2" placeholder="O que foi achado de fato"></textarea></label></div>
  <label>Peças e materiais<textarea name="pecas" rows="2"></textarea></label>
@@ -620,7 +621,7 @@ function veiRows(anim){
  const E=evs(),ord={venc:0,prox:1,ok:2,sem:3};
  const L=S.veiculos.filter(v=>!view.q||match(v,view.q)).map(v=>({v,i:info(v)})).sort((a,b)=>ord[a.i.st]-ord[b.i.st]||a.v.placa.localeCompare(b.v.placa));
  if(!L.length)return`<p class="mu">${S.veiculos.length?`Nenhum veículo encontrado para “${esc(view.q)}”. Cadastre-o com o botão Novo veículo.`:'Nenhum veículo cadastrado. Use Novo veículo para começar o histórico.'}</p>`;
- return L.map(({v,i},n)=>`<button class="row ${i.st}" data-a="abrir" data-p="${v.id}" ${anim===false?'':`style="animation:rise .5s both;animation-delay:${n*50}ms"`}>${plate(v.placa)}<span class="rt"><b>${esc(v.marca)} ${esc(v.modelo)}</b><span>${esc(v.ano)}, ${esc(v.cor)}, ${fk(i.km)}</span><span>${i.u?'Última revisão em '+fd(i.u.data):'Nenhuma revisão registrada'}</span></span><span class="bg"><em class="bd b-${ST[i.st][1]}">${ST[i.st][0]}</em>${osBadge(osAb(v.id))}${vBadge(v.id,E)}</span></button>`).join('')}
+ return L.map(({v,i},n)=>`<button class="row ${i.st}" data-a="abrir" data-p="${v.id}" ${anim===false?'':`style="animation:rise .5s both;animation-delay:${n*50}ms"`}>${plate(v.placa)}<span class="rt"><b>${esc(v.marca)} ${esc(v.modelo)}</b><span>${esc(v.ano)}, ${esc(v.cor)}, ${esc(leitura(i.km,i.hs)||'Leituras não informadas')}</span><span>${i.u?'Última revisão em '+fd(i.u.data):'Nenhuma revisão registrada'}</span></span><span class="bg"><em class="bd b-${ST[i.st][1]}">${ST[i.st][0]}</em>${counterBadges(i)}${osBadge(osAb(v.id))}${vBadge(v.id,E)}</span></button>`).join('')}
 function veiLista(){
  const venc=S.veiculos.filter(v=>info(v).st==='venc').length;
  return`<div class="bar"><input id="q" type="search" placeholder="Pesquisar por placa, chassi, marca, modelo ou cor…" value="${esc(view.q)}" aria-label="Buscar veículo" autocomplete="off"><button class="btn pri" data-a="novoVei">Novo veículo</button></div>
@@ -648,7 +649,7 @@ const hl=()=>{const v=S.veiculos.find(x=>x.id===view.id),e=$('#hl');if(v&&e)e.in
 function veiDet(){
  const v=S.veiculos.find(x=>x.id===view.id);if(!v){view.id=null;return veiLista()}const i=info(v),oa=osAb(v.id);
  return`<button class="link" data-a="abrir">Voltar para veículos</button>
- <div class="card" style="--i:1"><div class="top">${plate(v.placa,'big')}<div><h2>${esc(v.marca)} ${esc(v.modelo)}</h2><span class="hd" style="margin-top:4px"><em class="bd b-${ST[i.st][1]}">${ST[i.st][0]}</em>${osBadge(oa)}${vBadge(v.id)}</span></div></div>
+ <div class="card" style="--i:1"><div class="top">${plate(v.placa,'big')}<div><h2>${esc(v.marca)} ${esc(v.modelo)}</h2><span class="hd" style="margin-top:4px"><em class="bd b-${ST[i.st][1]}">${ST[i.st][0]}</em>${counterBadges(i)}${osBadge(oa)}${vBadge(v.id)}</span></div></div>
  <dl><dt>Chassi</dt><dd>${esc(v.chassi)||'—'}</dd><dt>Ano e cor</dt><dd>${esc(v.ano)}, ${esc(v.cor)}</dd><dt>KM atual</dt><dd>${fk(i.km)}</dd><dt>HS atual</dt><dd>${fh(i.hs)}</dd><dt>Setor</dt><dd>${esc(v.setor)||'—'}</dd>
  <dt>Próxima revisão</dt><dd>${[i.pk!=null?'aos '+fk(i.pk):'',i.ph!=null?'aos '+fh(i.ph):'',i.pd?'em '+fd(i.pd):''].filter(Boolean).join(' ou ')||'não definida'}</dd></dl><p style="margin:12px 0 0"><button class="btn sm" data-a="editar" data-p="${v.id}">Editar veículo</button></p></div>
  <div class="card" style="--i:2"><div class="hd" style="justify-content:space-between"><h2>${oa.length?`OS abertas (${oa.length})`:'Ordens de serviço'}</h2><button class="btn sm pri" data-a="novaOS" data-p="${v.id}">Abrir OS</button></div>${oa.length?oa.map(osItem).join(''):'<p class="mu" style="margin:8px 0 0">Nenhuma OS aberta para este veículo.</p>'}</div>
