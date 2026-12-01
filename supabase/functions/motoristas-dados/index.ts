@@ -21,9 +21,9 @@ Deno.serve(async(req)=>{
  if(sessionError||sessionValid!==true)return json({error:"Esta sessão é anterior à última troca de senha. Entre novamente com a senha atual."},401);
  if(new Date(cfg.senha_expira_em).getTime()<=Date.now()-5*60*1000)return json({error:"A senha expirou e aguarda renovação automática."},401);
  const [v,o,r]=await Promise.all([
-  admin.from("veiculos").select("id,placa,chassi,marca,modelo,ano,cor,km,setor,prox_km,prox_data").order("placa"),
-  admin.from("ordens_servico").select("id,veiculo_id,descricao,prioridade,solicitante,data,status,aberta_em,resolvida_em,resolvida_em_hora,categoria").order("data",{ascending:false}),
-  admin.from("revisoes").select("id,veiculo_id,data,registrada_em,tipo,km,descricao,pecas,prox_km,prox_data,os_id").order("data",{ascending:false})
+  admin.from("veiculos").select("id,placa,chassi,marca,modelo,ano,cor,km,hs,setor,prox_km,prox_hs,prox_data").order("placa"),
+  admin.from("ordens_servico").select("id,veiculo_id,km,hs,descricao,prioridade,solicitante,data,status,aberta_em,resolvida_em,resolvida_em_hora,categoria").order("data",{ascending:false}),
+  admin.from("revisoes").select("id,veiculo_id,data,registrada_em,tipo,km,hs,descricao,pecas,prox_km,prox_hs,prox_data,os_id").order("data",{ascending:false})
  ]);
  if(v.error||o.error||r.error)return json({error:"Não foi possível carregar os dados autorizados."},500);
  return json({veiculos:v.data||[],ordens_servico:o.data||[],revisoes:r.data||[]});
