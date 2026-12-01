@@ -34,6 +34,15 @@ Deno.test("accepts valid signature after canonicalizing JSONB whitespace", async
   assert(await verifyCronHmac(secret, timestamp, signature, canonical, nowMs), "valid signature was rejected");
 });
 
+Deno.test("matches PostgreSQL JSONB key ordering recursively", () => {
+  const parsed = JSON.parse('{"z":1,"aa":2,"b":3,"action":"rotate","é":4,"a":5,"nested":{"long":1,"x":2}}');
+  const canonical = canonicalJson(parsed);
+  assert(
+    canonical === '{"a":5,"b":3,"z":1,"aa":2,"é":4,"action":"rotate","nested":{"x":2,"long":1}}',
+    "canonical JSON must match PostgreSQL JSONB key ordering at every object depth",
+  );
+});
+
 Deno.test("rejects a body altered after signing", async () => {
   const secret = "test-secret-with-at-least-20-characters";
   const nowMs = 1_800_000_000_000;
