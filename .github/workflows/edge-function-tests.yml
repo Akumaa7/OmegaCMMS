@@ -5,6 +5,9 @@ on:
     paths:
       - "supabase/functions/**"
       - "index.html"
+      - "supabase/config.toml"
+      - "supabase/migrations/**"
+      - "docs/sql/**"
       - ".github/workflows/edge-function-tests.yml"
   push:
     branches: [main, correcao-seguranca-motoristas-20261201]
@@ -13,7 +16,7 @@ on:
       - ".github/workflows/edge-function-tests.yml"
 
 jobs:
-  cron-hmac:
+  security-and-frontend:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
