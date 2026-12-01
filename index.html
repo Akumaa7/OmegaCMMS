@@ -465,21 +465,26 @@ const F={
   if(S.veiculos.some(v=>v.placa===p&&v.id!==id))return er('Já existe um veículo com esta placa.');
   if(c&&!/^[A-HJ-NPR-Z0-9]{17}$/.test(c))return er('Chassi inválido. Ele tem 17 caracteres, sem as letras I, O e Q.');
   if(c&&S.veiculos.some(v=>v.chassi===c&&v.id!==id))return er('Já existe um veículo com este chassi.');
-  const old=S.veiculos.find(x=>x.id===id)||{},cur=Math.max(+f.km.value,id?info(old).km:0);
-  if(f.pkm.value&&+f.pkm.value<=cur)return er('A próxima revisão em km precisa ser maior que o km atual ('+fk(cur)+').');
-  const v={...old,id:id||rid(),placa:p,chassi:c||null,marca:f.marca.value.trim(),modelo:f.modelo.value.trim(),ano:+f.ano.value,cor:f.cor.value.trim(),km:+f.km.value,setor:f.setor.value.trim(),prox_km:+f.pkm.value||null,prox_data:f.pdata.value||null};
+  const old=S.veiculos.find(x=>x.id===id)||{},prev=info(old),km=f.km.value===''?null:+f.km.value,hs=f.hs.value===''?null:+f.hs.value;
+  if(km!==null&&prev.km!==null&&km<prev.km)return er('O KM atual não pode ser menor que a última leitura ('+fk(prev.km)+').');
+  if(hs!==null&&prev.hs!==null&&hs<prev.hs)return er('O HS atual não pode ser menor que a última leitura ('+fh(prev.hs)+').');
+  if(f.pkm.value&&km!==null&&+f.pkm.value<=km)return er('A próxima revisão em KM precisa ser maior que o KM atual.');
+  if(f.phs.value&&hs!==null&&+f.phs.value<=hs)return er('A próxima revisão em HS precisa ser maior que o HS atual.');
+  const v={...old,id:id||rid(),placa:p,chassi:c||null,marca:f.marca.value.trim(),modelo:f.modelo.value.trim(),ano:+f.ano.value,cor:f.cor.value.trim(),km,hs,setor:f.setor.value.trim(),prox_km:f.pkm.value===''?null:+f.pkm.value,prox_hs:f.phs.value===''?null:+f.phs.value,prox_data:f.pdata.value||null};
   put('veiculos',v);D.close();view.tab='vei';view.id=v.id;renderMain(true);toast(id?'Veículo atualizado':'Veículo cadastrado')},
- async rev(f){const v=S.veiculos.find(x=>x.id===f.vid.value),atual=info(v).km,km=+f.km.value,er=m=>$('#ferr').textContent=m;
-  if(km<atual)return er(`O km informado (${fk(km)}) é menor que a última leitura (${fk(atual)}). Confira o odômetro.`);
-  if(f.pkm.value&&+f.pkm.value<=km)return er('O km da próxima revisão precisa ser maior que o km desta revisão.');
+ async rev(f){const v=S.veiculos.find(x=>x.id===f.vid.value),prev=info(v),km=f.km.value===''?null:+f.km.value,hs=f.hs.value===''?null:+f.hs.value,er=m=>$('#ferr').textContent=m;
+  if(km!==null&&prev.km!==null&&km<prev.km)return er(`O KM informado (${fk(km)}) é menor que a última leitura (${fk(prev.km)}). Confira o odômetro.`);
+  if(hs!==null&&prev.hs!==null&&hs<prev.hs)return er(`O HS informado (${fh(hs)}) é menor que a última leitura (${fh(prev.hs)}). Confira o horímetro.`);
+  if(f.pkm.value&&km!==null&&+f.pkm.value<=km)return er('O KM da próxima revisão precisa ser maior que o KM desta revisão.');
+  if(f.phs.value&&hs!==null&&+f.phs.value<=hs)return er('O HS da próxima revisão precisa ser maior que o HS desta revisão.');
   if(prep)return er('Aguarde um instante: as fotos ainda estão sendo preparadas.');
   const cid=f.cat.value,cc=cat(cid)?cid:null,cor0=f.tipo.value==='corretiva';
   if(cor0&&!cid)return er('Escolha a categoria do problema (ou Outro).');
   if(cor0&&f.rd&&!f.rr.value)return er('Responda se é o mesmo problema que já aconteceu antes.');
   if(!f.querySelector('#cr').hidden&&!f.causa.value.trim())return er('Informe a causa raiz: este problema já é a 3ª ocorrência ou mais.');
-  const r={id:rid(),veiculo_id:v.id,data:f.data.value,tipo:f.tipo.value,km,descricao:f.desc.value.trim(),pecas:f.pecas.value.trim(),custo:+f.custo.value||0,prox_km:+f.pkm.value||null,prox_data:f.pdata.value||null,mecanico_nome:f.resp.value,categoria:cc,os_id:f.os.value||null,retorno_de:cor0&&f.rd&&f.rr.value?f.rd.value:null,retorno_resp:cor0&&f.rd&&f.rr.value?f.rr.value:null,causa_raiz:f.causa.value.trim()||null};
+  const r={id:rid(),veiculo_id:v.id,data:f.data.value,tipo:f.tipo.value,km,hs,descricao:f.desc.value.trim(),pecas:f.pecas.value.trim(),custo:+f.custo.value||0,prox_km:f.pkm.value===''?null:+f.pkm.value,prox_hs:f.phs.value===''?null:+f.phs.value,prox_data:f.pdata.value||null,mecanico_nome:f.resp.value,categoria:cc,os_id:f.os.value||null,retorno_de:cor0&&f.rd&&f.rr.value?f.rd.value:null,retorno_resp:cor0&&f.rd&&f.rr.value?f.rr.value:null,causa_raiz:f.causa.value.trim()||null};
   let ax=[];if(stage.length){const b=f.querySelector('.btn.pri');b.disabled=true;try{ax=await guardarFotos(f.os.value||null,r.id,'resposta')}catch(e){b.disabled=false;return er(MSGFOTO)}}
-  put('revisoes',r);if(r.prox_km||r.prox_data)put('veiculos',{...v,prox_km:r.prox_km,prox_data:r.prox_data});
+  put('revisoes',r);if(r.prox_km!=null||r.prox_hs!=null||r.prox_data)put('veiculos',{...v,prox_km:r.prox_km,prox_hs:r.prox_hs,prox_data:r.prox_data});
   if(f.os.value){const o=S.ordens_servico.find(x=>x.id===f.os.value);put('ordens_servico',{...o,status:'resolvida',resolvida_em:r.data,resolvida_por:r.mecanico_nome})}
   ax.forEach(a=>put('anexos',a));
   D.close();view.tab='vei';view.id=v.id;renderMain(true);toast('Revisão registrada')},
@@ -487,10 +492,10 @@ const F={
   if(prep)return er('Aguarde um instante: as fotos ainda estão sendo preparadas.');
   if(!f.cat.value)return er('Escolha a categoria do problema (ou Outro).');
   if(f.rd&&!f.rr.value)return er('Responda se é o mesmo problema que já aconteceu antes.');
-  const o={id:rid(),veiculo_id:f.vid.value,descricao:f.desc.value.trim(),prioridade:f.prio.value,solicitante:f.sol.value.trim(),data:hoje(),status:'aberta',resolvida_em:null,resolvida_por:null,categoria:cat(f.cat.value)?f.cat.value:null,retorno_de:f.rd&&f.rr.value?f.rd.value:null,retorno_resp:f.rd&&f.rr.value?f.rr.value:null,criado_por:P.user};
+  const o={id:rid(),veiculo_id:f.vid.value,km:f.km.value===''?null:+f.km.value,hs:f.hs.value===''?null:+f.hs.value,descricao:f.desc.value.trim(),prioridade:f.prio.value,solicitante:f.sol.value.trim(),data:hoje(),status:'aberta',resolvida_em:null,resolvida_por:null,categoria:cat(f.cat.value)?f.cat.value:null,retorno_de:f.rd&&f.rr.value?f.rd.value:null,retorno_resp:f.rd&&f.rr.value?f.rr.value:null,criado_por:P.user};
   let ax=[];if(stage.length){const b=f.querySelector('.btn.pri');b.disabled=true;try{ax=await guardarFotos(o.id,null,'abertura')}catch(e){b.disabled=false;return er(MSGFOTO)}}
   put('ordens_servico',o);ax.forEach(a=>put('anexos',a));D.close();if(f.from.value){view.tab='vei';view.id=o.veiculo_id}else{view.tab='os';view.osf='ab'}renderMain(true);paintHead();toast('OS aberta')},
- osEdit:f=>{const id=f.id.value,old=S.ordens_servico.find(x=>x.id===id),er=m=>$('#ferr').textContent=m;if(!old||!podeEditarOS(old))return er('Você não tem permissão para editar esta OS.');if(!f.cat.value)return er('Escolha uma categoria ou marque Outro.');const categoria=cat(f.cat.value)?f.cat.value:null,mudouCategoria=(old.categoria||null)!==categoria;const o={...old,descricao:f.desc.value.trim(),prioridade:f.prio.value,solicitante:f.sol.value.trim(),categoria,retorno_de:mudouCategoria?null:old.retorno_de,retorno_resp:mudouCategoria?null:old.retorno_resp};put('ordens_servico',o);D.close();renderMain(false);toast('OS atualizada')}
+ osEdit:f=>{const id=f.id.value,old=S.ordens_servico.find(x=>x.id===id),er=m=>$('#ferr').textContent=m;if(!old||!podeEditarOS(old))return er('Você não tem permissão para editar esta OS.');if(!f.cat.value)return er('Escolha uma categoria ou marque Outro.');const categoria=cat(f.cat.value)?f.cat.value:null,mudouCategoria=(old.categoria||null)!==categoria;const o={...old,km:f.km.value===''?null:+f.km.value,hs:f.hs.value===''?null:+f.hs.value,descricao:f.desc.value.trim(),prioridade:f.prio.value,solicitante:f.sol.value.trim(),categoria,retorno_de:mudouCategoria?null:old.retorno_de,retorno_resp:mudouCategoria?null:old.retorno_resp};put('ordens_servico',o);D.close();renderMain(false);toast('OS atualizada')}
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&X[b.dataset.a])X[b.dataset.a](b.dataset.p,b)});
 document.addEventListener('submit',e=>{const f=e.target.closest('[data-f]');if(f){e.preventDefault();F[f.dataset.f](f)}});
