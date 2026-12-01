@@ -22,6 +22,9 @@ Branch de correção: `correcao-seguranca-motoristas-20261201`.
 - Produção possui as tabelas operacionais, as funções `omega_private.omega_usuario_ativo()` e `omega_private.omega_pode_gerenciar_usuarios()`, e Supabase Vault.
 - Os dois registros atuais em `omega_acessos` estão ativos e possuem `mecanico_id`; a migration os classifica conforme `pode_gerenciar_usuarios` (administrador ou mecânico). Se uma conta `motoristas` preexistente estiver sem `mecanico_id`, ela é classificada como motorista antes da constraint.
 - A migration corrigida foi executada no projeto de teste dentro de transação com `ROLLBACK`; não persistiu alterações. O teste valida a sintaxe/compatibilidade, não a implantação funcional nem a recuperação de backup.
+- Em produção, `pg_cron` 1.6.4 e `pg_net` 0.20.4 estão disponíveis, mas ainda não instalados; `pgcrypto` 1.3 já está instalado.
+- A auditoria somente leitura encontrou 1 objeto JPEG em `storage.objects` no bucket `os-fotos` (caminho sob `null/`) e 0 linhas em `public.anexos`. Tratar o objeto como órfão e preservá-lo no backup; não apagar.
+- A criptografia GPG do dump completo `02-data.sql` ainda não está comprovada e não há teste de restauração. O dump inclui dados sensíveis de Auth/Storage e deve permanecer protegido localmente.
 - A função `gerenciar-usuarios` agora bloqueia `set_active` e `reset_password` para a conta compartilhada e reserva o nome `motoristas`.
 - O HMAC agora assina JSON canônico; o script SQL e a função usam a mesma representação compacta, eliminando divergência de espaços do JSONB.
 - A suíte Deno cobre assinatura válida, corpo adulterado, timestamp expirado e formato inválido; o workflow GitHub Actions executa os testes.
