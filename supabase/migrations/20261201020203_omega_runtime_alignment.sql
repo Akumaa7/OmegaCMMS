@@ -47,6 +47,10 @@ UPDATE public.omega_acessos
 SET tipo_perfil='motorista'
 WHERE usuario='motoristas' AND mecanico_id IS NULL;
 
+UPDATE public.omega_acessos
+SET tipo_perfil='administrador'
+WHERE pode_gerenciar_usuarios IS TRUE AND usuario <> 'motoristas';
+
 DO $constraint$
 BEGIN
   IF NOT EXISTS (
