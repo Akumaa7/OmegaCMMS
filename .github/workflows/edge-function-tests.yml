@@ -20,4 +20,4 @@ jobs:
         with:
           deno-version: v2.x
       - name: Test cron HMAC verification
-        run: deno test supabase/functions/motoristas-admin/cron-hmac.test.ts
+        run: deno test supabase/functions/
