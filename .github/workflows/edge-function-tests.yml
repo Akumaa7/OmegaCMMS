@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "supabase/functions/**"
+      - "index.html"
       - ".github/workflows/edge-function-tests.yml"
   push:
     branches: [main, correcao-seguranca-motoristas-20261201]
