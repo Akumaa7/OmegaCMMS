@@ -12,7 +12,7 @@ Executar na raiz do repositório:
 deno test supabase/functions/motoristas-admin/cron-hmac.test.ts
 ```
 
-Coberturas: assinatura HMAC válida; canonicalização do JSON com espaços (como o texto produzido por JSONB); rejeição de corpo adulterado; rejeição de timestamp fora da janela de 300 segundos; rejeição de assinatura e timestamp malformados.
+Coberturas: assinatura HMAC válida; remoção de espaços e ordenação de chaves compatível com JSONB (inclusive objetos aninhados); aceitação somente do payload exato `{\"action\":\"rotate\"}`; rejeição de corpo adulterado; rejeição de timestamp fora da janela de 300 segundos; rejeição de assinatura e timestamp malformados.
 
 O GitHub Actions executa essa suíte em alterações nas Edge Functions. Os testes unitários não substituem uma chamada ponta a ponta ao endpoint com a Secret API Key real do projeto de teste.
 
