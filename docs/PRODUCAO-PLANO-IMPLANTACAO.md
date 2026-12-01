@@ -11,7 +11,7 @@ Branch de correção: `correcao-seguranca-motoristas-20261201`.
 
 ## Conteúdo preparado nesta branch
 - Migration incremental `20261201020203_omega_runtime_alignment.sql`.
-- Edge Functions `gerenciar-usuarios`, `motoristas-dados` e `motoristas-admin` copiadas das versões testadas.
+- Edge Functions `gerenciar-usuarios`, `motoristas-dados` e `motoristas-admin` preparadas nesta branch; ainda precisam ser implantadas no projeto de teste para validação ponta a ponta do código exato do PR.
 - `supabase/config.toml` com verificação JWT alinhada ao desenho das funções.
 - Script de cron HMAC com pré-validação de extensões, secrets e migration.
 - Portal de motorista somente leitura, com pesquisa de veículos e histórico de OS/revisões, integrado sem substituir o restante do frontend principal.
@@ -24,19 +24,23 @@ Branch de correção: `correcao-seguranca-motoristas-20261201`.
 - A migration corrigida foi executada no projeto de teste dentro de transação com `ROLLBACK`; não persistiu alterações. O teste valida a sintaxe/compatibilidade, não a implantação funcional nem a recuperação de backup.
 - Em produção, `pg_cron` 1.6.4 e `pg_net` 0.20.4 estão disponíveis, mas ainda não instalados; `pgcrypto` 1.3 já está instalado.
 - A auditoria somente leitura encontrou 1 objeto JPEG em `storage.objects` no bucket `os-fotos` (caminho sob `null/`) e 0 linhas em `public.anexos`. Não há linha correspondente no catálogo; pode ser um objeto órfão ou foto de revisão sem metadado. Preservar no backup e não apagar.
-- A criptografia GPG do dump completo `02-data.sql` ainda não está comprovada e não há teste de restauração. O dump inclui dados sensíveis de Auth/Storage e deve permanecer protegido localmente.
+- O dump completo `02-data.sql` foi criptografado com GPG AES-256; a descriptografia foi comparada byte a byte (`GPG_OK`) e o manifesto SHA-256 validou todos os 10 arquivos.
+- O dump foi restaurado isoladamente em PostgreSQL 17.11, mesma versão principal/minor da produção: 43 blocos COPY concluídos, 14 tabelas com contagens iguais às da produção, 40 chaves estrangeiras validadas e o objeto JPEG preservado com hash correspondente.
+- Limites da recuperação: os históricos internos `auth.schema_migrations` (79 registros) e `storage.migrations` (82 registros) ainda não foram restaurados; a réplica local não inclui todos os serviços Supabase (Auth API, REST, Storage API, Realtime). Portanto, trata-se de uma restauração SQL e de dados validada, não de clone integral da plataforma.
 - A função `gerenciar-usuarios` agora bloqueia `set_active` e `reset_password` para a conta compartilhada e reserva o nome `motoristas`.
-- O HMAC agora assina JSON canônico; o script SQL e a função usam a mesma representação compacta, eliminando divergência de espaços do JSONB.
+- O código da branch usa `createSupabaseContext` com `auth: ["user", "secret"]`, verifica HMAC sobre `JSON.stringify(JSON.parse(body))` e o SQL assina o mesmo corpo compacto `{"action":"rotate"}`. O helper e os testes estão no PR; isso está correto para o corpo atual de uma única propriedade.
+- Atenção à chave: o modo `secret` sem sufixo aceita somente a Secret API Key chamada `default` no projeto. O valor dessa chave é guardado no Vault sob o nome `secret_key`; o nome do segredo no Vault não muda o nome da chave API.
 - A suíte Deno cobre assinatura válida, corpo adulterado, timestamp expirado e formato inválido; o workflow GitHub Actions executa os testes.
 - Produção ainda não possui `pg_cron` nem `pg_net`; o cron não pode ser instalado antes de habilitar e validar essas extensões.
-- O job do teste não deve ser copiado. Criar no Vault de produção os secrets project_url e secret_key com valores exclusivos de produção; a ação setup cria omega_motoristas_cron_secret e omega_motoristas_password. A secret API key deve ser criada no Dashboard do projeto de produção e nunca colocada no frontend ou no GitHub.
+- O job atual do TESTE ainda está em `0 * * * *` e a função implantada é uma versão anterior (v10), que aceita `publishable` e valida o corpo bruto. Ela não representa o código atual do PR. Não copiar esse job nem considerar suas respostas 200 como teste do novo fluxo.
+- Para a validação real no TESTE, a função atualizada deve receber a Secret API Key `default` do próprio projeto; guardar seu valor no Vault do TESTE como `secret_key`, além de `project_url`. Nunca colar a chave no GitHub, frontend ou chat. A ação setup cria `omega_motoristas_cron_secret` e `omega_motoristas_password`.
 
 ## Bloqueios antes de qualquer deploy
-1. Concluir backup manual e validar recuperação; incluir dados Auth e objetos do bucket Storage separadamente. O dump público atual, isoladamente, não é recuperação completa.
-2. Executar teste autenticado real com conta administrativa e conta motorista, incluindo login, leitura, negação de acesso direto e invalidação de sessão.
+1. Backup SQL principal, Auth/Storage e objeto do bucket foram restaurados e validados localmente. Antes de implantação, decidir se é necessário recuperar também os 79/82 registros de histórico de migrações; não inventar nem reconstruir versões. Manter o backup criptografado e preservado.
+2. Atualizar a função no projeto TESTE com o código exato da branch e validar o cron usando a Secret API Key `default` do TESTE. Depois executar teste autenticado real com conta administrativa e conta motorista, incluindo login, leitura, negação de acesso direto e invalidação de sessão.
 3. Fazer smoke test de OS, reabertura, reincidência, revisão e anexos com contas reais de teste, conforme `docs/MOTORISTAS-SEGURANCA-TESTES.md`.
 4. Confirmar no Dashboard Supabase a disponibilidade e o schema suportado de `pg_cron` e `pg_net`. Não instalar se a extensão não estiver disponível para o projeto.
-5. Criar uma secret API key exclusiva no Dashboard de produção e guardar project_url e secret_key no Vault. A ação setup de Marcos gera os segredos HMAC e senha. Nunca copiar secrets do projeto de teste.
+5. Criar/confirmar a Secret API Key `default` exclusiva da produção no Dashboard e guardar project_url e secret_key no Vault de produção. A ação setup de Marcos gera os segredos HMAC e senha. Nunca copiar secrets do projeto de teste.
 6. Conferir o diff final e o histórico de migrations antes de aplicar.
 
 ## Ordem de implantação quando os bloqueios forem liberados
