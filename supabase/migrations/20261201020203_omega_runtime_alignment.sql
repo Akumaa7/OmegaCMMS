@@ -4,8 +4,6 @@
 -- Não cria/recria tabelas operacionais, não apaga dados e não configura cron.
 -- Cron/Vault secrets/Edge Functions são etapas separadas do runbook.
 
-BEGIN;
-
 DO $preflight$
 BEGIN
   IF to_regclass('public.ordens_servico') IS NULL
