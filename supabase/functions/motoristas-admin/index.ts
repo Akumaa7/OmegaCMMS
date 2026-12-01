@@ -1,5 +1,5 @@
 import { createSupabaseContext } from "npm:@supabase/server@1";
-import { canonicalJson, verifyCronHmac } from "../_shared/cron-hmac.ts";
+import { canonicalJson, isCronRotationPayload, verifyCronHmac } from "../_shared/cron-hmac.ts";
 const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info, x-omega-cron-timestamp, x-omega-cron-signature","Access-Control-Allow-Methods":"POST, OPTIONS"};
 const json=(v:unknown,s=200)=>new Response(JSON.stringify(v),{status:s,headers:{...cors,"Content-Type":"application/json"}});
 const rand=(n=24)=>{const b=new Uint8Array(n);crypto.getRandomValues(b);return btoa(String.fromCharCode(...b)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");};
@@ -21,7 +21,7 @@ Deno.serve(async(req)=>{
   const timestamp=req.headers.get("x-omega-cron-timestamp")||"";
   const signature=req.headers.get("x-omega-cron-signature")||"";
   const {data:cronSecret,error:secretError}=await admin.rpc("omega_motoristas_get_secret",{p_name:"omega_motoristas_cron_secret"});
-  if(action!=="rotate"||Object.keys(body).length!==1||secretError||typeof cronSecret!=="string"||!await verifyCronHmac(cronSecret,timestamp,signature,canonicalBody))return json({error:"Assinatura de agendamento inválida ou expirada."},401);
+  if(!isCronRotationPayload(body)||secretError||typeof cronSecret!=="string"||!await verifyCronHmac(cronSecret,timestamp,signature,canonicalBody))return json({error:"Assinatura de agendamento inválida ou expirada."},401);
  }else{
   const actorId=String(ctx.userClaims?.id || ctx.jwtClaims?.sub || "");
   if(!actorId)return json({error:"Sessão inválida."},401);
