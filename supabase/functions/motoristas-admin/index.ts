@@ -22,7 +22,7 @@ Deno.serve(async(req)=>{
   const {data:cronSecret,error:secretError}=await admin.rpc("omega_motoristas_get_secret",{p_name:"omega_motoristas_cron_secret"});
   if(action!=="rotate"||secretError||typeof cronSecret!=="string"||!await verifyCronHmac(cronSecret,timestamp,signature,canonicalBody))return json({error:"Assinatura de agendamento inválida ou expirada."},401);
  }else{
-  const actorId=String(ctx.userClaims?.sub||"");
+  const actorId=String(ctx.userClaims?.id || ctx.jwtClaims?.sub || "");
   if(!actorId)return json({error:"Sessão inválida."},401);
   const {data:row,error:e}=await admin.from("omega_acessos").select("user_id,ativo,pode_gerenciar_usuarios,tipo_perfil,usuario").eq("user_id",actorId).maybeSingle();
   if(e||!row?.ativo||!row.pode_gerenciar_usuarios||row.tipo_perfil==="motorista"||row.usuario!=="marcos")return json({error:"Apenas administrador ativo pode consultar ou configurar a senha."},403);
