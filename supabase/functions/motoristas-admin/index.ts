@@ -12,7 +12,8 @@ Deno.serve(async(req)=>{
  const admin=ctx.supabaseAdmin;
  let bodyText="",body:any={};
  try{bodyText=await req.text();body=JSON.parse(bodyText)}catch{return json({error:"Solicitação inválida."},400)}
- // HMAC usa JSON canônico para não depender dos espaços adicionados pelo serializador JSONB do PostgreSQL.
+ if(!body||typeof body!=="object"||Array.isArray(body))return json({error:"Solicitação inválida."},400);
+ // O cron aceita apenas o payload fixo; a canonicalização também acompanha a ordenação de chaves do JSONB.
  const canonicalBody=canonicalJson(body);
  const action=String(body.action||"");
  const cronCall=ctx.authMode==="secret";
@@ -20,7 +21,7 @@ Deno.serve(async(req)=>{
   const timestamp=req.headers.get("x-omega-cron-timestamp")||"";
   const signature=req.headers.get("x-omega-cron-signature")||"";
   const {data:cronSecret,error:secretError}=await admin.rpc("omega_motoristas_get_secret",{p_name:"omega_motoristas_cron_secret"});
-  if(action!=="rotate"||secretError||typeof cronSecret!=="string"||!await verifyCronHmac(cronSecret,timestamp,signature,canonicalBody))return json({error:"Assinatura de agendamento inválida ou expirada."},401);
+  if(action!=="rotate"||Object.keys(body).length!==1||secretError||typeof cronSecret!=="string"||!await verifyCronHmac(cronSecret,timestamp,signature,canonicalBody))return json({error:"Assinatura de agendamento inválida ou expirada."},401);
  }else{
   const actorId=String(ctx.userClaims?.id || ctx.jwtClaims?.sub || "");
   if(!actorId)return json({error:"Sessão inválida."},401);
