@@ -3,7 +3,9 @@
 -- 1) aplicar PRODUCAO_RUNTIME_ALIGNMENT.sql;
 -- 2) implantar motoristas-admin com verify_jwt=false e autenticação interna validada;
 -- 3) executar a ação setup como Marcos (isso cria omega_motoristas_cron_secret);
--- 4) criar no Vault os secrets project_url e secret_key com valores exclusivos de PRODUÇÃO.
+-- 4) criar no Vault os secrets project_url e secret_key com valores exclusivos de PRODUÇÃO;
+--    secret_key deve conter a Secret API Key chamada 'default' do projeto,
+--    pois motoristas-admin usa auth: ['user','secret'] (não aceita chave nomeada).
 --
 -- Não contém URLs, chaves ou senhas em texto. Não copiar o job do projeto de teste.
 
