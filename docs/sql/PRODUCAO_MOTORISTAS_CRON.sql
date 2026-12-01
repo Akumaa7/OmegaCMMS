@@ -114,7 +114,7 @@ SELECT cron.schedule(
 --              WHERE jobname='omega-motoristas-password-rotation')
 -- ORDER BY start_time DESC LIMIT 10;
 
--- Segurança: a fila do pg_net contém a secret API key de produção, timestamp e assinatura temporária.
--- timestamp e assinatura HMAC temporária. O segredo HMAC nunca é enviado.
+-- Segurança: a fila do pg_net contém a secret API key de produção, timestamp e assinatura HMAC temporária.
+-- O segredo HMAC nunca é enviado.
 -- A função receptora aceita a assinatura por até 300 segundos e a operação
 -- rotate é idempotente: após uma rotação bem-sucedida, chamadas repetidas são ignoradas.
