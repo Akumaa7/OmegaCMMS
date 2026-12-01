@@ -19,7 +19,7 @@ Deno.serve(async(req)=>{
  if(Number(claims.iat||0)*1000 < new Date(cfg.atualizado_em).getTime()-5000)return json({error:"A senha foi renovada. Saia e entre novamente com a senha atual."},401);
  const {data:sessionValid,error:sessionError}=await admin.rpc("omega_motoristas_session_valid",{p_user_id:u.user.id,p_session_id:claims.session_id});
  if(sessionError||sessionValid!==true)return json({error:"Esta sessão é anterior à última troca de senha. Entre novamente com a senha atual."},401);
- if(new Date(cfg.senha_expira_em).getTime()<=Date.now())return json({error:"A senha expirou e aguarda renovação automática."},401);
+ if(new Date(cfg.senha_expira_em).getTime()<=Date.now()-5*60*1000)return json({error:"A senha expirou e aguarda renovação automática."},401);
  const [v,o,r]=await Promise.all([
   admin.from("veiculos").select("id,placa,chassi,marca,modelo,ano,cor,km,setor,prox_km,prox_data").order("placa"),
   admin.from("ordens_servico").select("id,veiculo_id,descricao,prioridade,solicitante,data,status,aberta_em,resolvida_em,resolvida_em_hora,categoria").order("data",{ascending:false}),
