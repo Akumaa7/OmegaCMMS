@@ -1,6 +1,7 @@
 // Supabase Edge Function: gerenciar-usuarios
 // Deploy with JWT verification enabled. The service-role key is used only here.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { isSharedMotoristAccount } from "../_shared/motorist-access.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -261,7 +262,7 @@ Deno.serve(async (req: Request) => {
       .maybeSingle();
     if (targetError) return json({ error: "Não foi possível localizar a conta." }, 500);
     if (!target) return json({ error: "Usuário não encontrado." }, 404);
-    if (target.usuario === "motoristas" || target.tipo_perfil === "motorista") {
+    if (isSharedMotoristAccount(target)) {
       return json({ error: "A conta compartilhada dos motoristas só pode ser administrada pelo painel específico de motoristas." }, 409);
     }
 
