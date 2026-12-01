@@ -12,7 +12,8 @@ Deno.serve(async(req)=>{
  if(ue||!u.user)return json({error:"Sessão inválida."},401);
  const {data:access,error:ae}=await admin.from("omega_acessos").select("user_id,ativo,tipo_perfil,usuario").eq("user_id",u.user.id).maybeSingle();
  if(ae||!access?.ativo||access.tipo_perfil!=="motorista"||access.usuario!=="motoristas")return json({error:"Acesso exclusivo à conta de motoristas."},403);
- const parts=token.split(".");let claims:any={};try{claims=JSON.parse(atob(parts[1].replace(/-/g,"+").replace(/_/g,"/")))}catch{return json({error:"Token inválido."},401)}
+ const parts=token.split(".");let claims:any={};try{if(parts.length!==3)throw new Error("jwt");const payload=parts[1].replace(/-/g,"+").replace(/_/g,"/");claims=JSON.parse(atob(payload.padEnd(Math.ceil(payload.length/4)*4,"=")))}catch{return json({error:"Token inválido."},401)}
+ if(claims.sub!==u.user.id||typeof claims.session_id!=="string"||! /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(claims.session_id)||!Number.isSafeInteger(Number(claims.iat)))return json({error:"Sessão inválida."},401);
  const {data:cfg,error:ce}=await admin.from("omega_motoristas_config").select("atualizado_em,senha_expira_em").eq("singleton",true).maybeSingle();
  if(ce||!cfg)return json({error:"Conta de motoristas não configurada."},403);
  if(Number(claims.iat||0)*1000 < new Date(cfg.atualizado_em).getTime()-5000)return json({error:"A senha foi renovada. Saia e entre novamente com a senha atual."},401);
