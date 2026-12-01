@@ -32,7 +32,7 @@ O GitHub Actions executa essa suíte em alterações nas Edge Functions.
 | Reutilizar sessão antiga após rotação | Endpoint retorna 401 e o app encerra a sessão |
 | Acessar motoristas-admin como motorista | 403 |
 | Acessar motoristas-admin como usuário autenticado que não seja Marcos | 403 |
-| Acessar motoristas-admin sem JWT/chave pública válida | 401 |
+| Acessar motoristas-admin sem JWT/secret API key válida | 401 |
 | Chamada cron sem HMAC ou com HMAC adulterado | 401 |
 | Repetir cron após rotação bem-sucedida e antes da validade | Não gera outra senha |
 | Conta motorista por gerenciar-usuarios.set_active | 409; não altera Auth nem cadastro |
