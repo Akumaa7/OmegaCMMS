@@ -74,12 +74,7 @@ SELECT cron.schedule(
       (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name='omega_motoristas_cron_secret' LIMIT 1) AS signing_secret
   )
   SELECT net.http_post(
-    url := (
-      SELECT decrypted_secret
-      FROM vault.decrypted_secrets
-      WHERE name='project_url'
-      LIMIT 1
-    rtrim((
+    url := rtrim((
       SELECT decrypted_secret
       FROM vault.decrypted_secrets
       WHERE name='project_url'
