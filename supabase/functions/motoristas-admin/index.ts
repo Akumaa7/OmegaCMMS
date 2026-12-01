@@ -1,16 +1,8 @@
 import { createSupabaseContext } from "npm:@supabase/server@1";
+import { canonicalJson, verifyCronHmac } from "../_shared/cron-hmac.ts";
 const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info, x-omega-cron-timestamp, x-omega-cron-signature","Access-Control-Allow-Methods":"POST, OPTIONS"};
 const json=(v:unknown,s=200)=>new Response(JSON.stringify(v),{status:s,headers:{...cors,"Content-Type":"application/json"}});
 const rand=(n=24)=>{const b=new Uint8Array(n);crypto.getRandomValues(b);return btoa(String.fromCharCode(...b)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");};
-const toHex=(v:ArrayBuffer)=>Array.from(new Uint8Array(v),b=>b.toString(16).padStart(2,"0")).join("");
-const equalSafe=(a:string,b:string)=>{if(a.length!==b.length)return false;let diff=0;for(let i=0;i<a.length;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);return diff===0};
-const verifyCron=async(secret:string,timestamp:string,signature:string,bodyText:string)=>{
- const seconds=Number(timestamp);
- if(!Number.isSafeInteger(seconds)||Math.abs(Date.now()/1000-seconds)>300||! /^[0-9a-f]{64}$/i.test(signature))return false;
- const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
- const mac=await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(timestamp+"."+bodyText));
- return equalSafe(toHex(mac),signature.toLowerCase());
-};
 const email="motoristas@usuarios.omega.invalid";
 Deno.serve(async(req)=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
@@ -21,14 +13,14 @@ Deno.serve(async(req)=>{
  let bodyText="",body:any={};
  try{bodyText=await req.text();body=JSON.parse(bodyText)}catch{return json({error:"Solicitação inválida."},400)}
  // HMAC usa JSON canônico para não depender dos espaços adicionados pelo serializador JSONB do PostgreSQL.
- const canonicalBody=JSON.stringify(body);
+ const canonicalBody=canonicalJson(body);
  const action=String(body.action||"");
  const cronCall=ctx.authMode==="publishable";
  if(cronCall){
   const timestamp=req.headers.get("x-omega-cron-timestamp")||"";
   const signature=req.headers.get("x-omega-cron-signature")||"";
   const {data:cronSecret,error:secretError}=await admin.rpc("omega_motoristas_get_secret",{p_name:"omega_motoristas_cron_secret"});
-  if(action!=="rotate"||secretError||typeof cronSecret!=="string"||!await verifyCron(cronSecret,timestamp,signature,canonicalBody))return json({error:"Assinatura de agendamento inválida ou expirada."},401);
+  if(action!=="rotate"||secretError||typeof cronSecret!=="string"||!await verifyCronHmac(cronSecret,timestamp,signature,canonicalBody))return json({error:"Assinatura de agendamento inválida ou expirada."},401);
  }else{
   const actorId=String(ctx.userClaims?.sub||"");
   if(!actorId)return json({error:"Sessão inválida."},401);
