@@ -6,7 +6,7 @@ on:
       - "supabase/functions/**"
       - ".github/workflows/edge-function-tests.yml"
   push:
-    branches: [main]
+    branches: [main, correcao-seguranca-motoristas-20261201]
     paths:
       - "supabase/functions/**"
       - ".github/workflows/edge-function-tests.yml"
