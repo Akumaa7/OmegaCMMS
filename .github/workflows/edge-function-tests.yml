@@ -19,5 +19,18 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - name: Test cron HMAC verification
+      - name: Test Edge Function security helpers
         run: deno test supabase/functions/
+      - name: Check frontend inline JavaScript syntax
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path('index.html').read_text()
+          scripts = re.findall(r'<script\\b[^>]*>(.*?)</script>', html, re.I | re.S)
+          inline = [script for script in scripts if script.strip()]
+          if not inline:
+              raise SystemExit('No inline application script found')
+          Path('/tmp/omega-frontend.js').write_text(inline[-1])
+          PY
+          node --check /tmp/omega-frontend.js
