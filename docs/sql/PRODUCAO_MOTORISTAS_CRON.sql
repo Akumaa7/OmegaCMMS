@@ -38,7 +38,7 @@ BEGIN
   END IF;
 
   SELECT decrypted_secret INTO v_project_url FROM vault.decrypted_secrets WHERE name='project_url' LIMIT 1;
-  SELECT decrypted_secret INTO v_secret_key FROM vault.decrypted_secrets WHERE name='secret_key' LIMIT 1;
+  SELECT decrypted_secret INTO v_secret_key FROM vault.decrypted_secrets WHERE name='publishable_key' LIMIT 1;
   SELECT decrypted_secret INTO v_cron_secret FROM vault.decrypted_secrets WHERE name='omega_motoristas_cron_secret' LIMIT 1;
 
   IF coalesce(v_project_url,'') = '' OR coalesce(v_secret_key,'') = ''
@@ -88,7 +88,7 @@ SELECT cron.schedule(
       'apikey',(
         SELECT decrypted_secret
         FROM vault.decrypted_secrets
-        WHERE name='secret_key'
+        WHERE name='publishable_key'
         LIMIT 1
       ),
       'x-omega-cron-timestamp',request.ts::text,
