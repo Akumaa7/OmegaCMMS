@@ -707,7 +707,7 @@ const F={
   if(f.phs.value&&hs!==null&&+f.phs.value<=hs)return er('O HS da próxima revisão precisa ser maior que o HS desta revisão.');
   const proxKm=f.pkm.value===''?prev.pk:+f.pkm.value,proxHs=f.phs.value===''?prev.ph:+f.phs.value,proxData=f.pdata.value||prev.pd||null;
   if(prep)return er('Aguarde um instante: as fotos ainda estão sendo preparadas.');
-  const cid=f.cat.value,cc=cat(cid)?cid:null,cor0=f.tipo.value==='corretiva';
+  const cid=f.cat.value,cc=cat(cid)?cid:null,cor0=f.tipo.value!=='preventiva';
   if(cor0&&!cid)return er('Escolha a categoria do problema (ou Outro).');
   if(cor0&&f.rd&&!f.rr.value)return er('Responda se é o mesmo problema que já aconteceu antes.');
   if(!f.querySelector('#cr').hidden&&!f.causa.value.trim())return er('Informe a causa raiz: este problema já é a 3ª ocorrência ou mais.');
