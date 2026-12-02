@@ -7,7 +7,7 @@ const email="motoristas@usuarios.omega.invalid";
 Deno.serve(async(req)=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
  if(req.method!=="POST")return json({error:"Método não permitido."},405);
- const {data:ctx,error:ctxError}=await createSupabaseContext(req,{auth:["user","secret"]});
+ const {data:ctx,error:ctxError}=await createSupabaseContext(req,{auth:["user","publishable"]});
  if(ctxError)return json(ctxError.toJSON(),ctxError.status);
  const admin=ctx.supabaseAdmin;
  let bodyText="",body:any={};
@@ -16,7 +16,7 @@ Deno.serve(async(req)=>{
  // O cron aceita apenas o payload fixo; a canonicalização também acompanha a ordenação de chaves do JSONB.
  const canonicalBody=canonicalJson(body);
  const action=String(body.action||"");
- const cronCall=ctx.authMode==="secret";
+ const cronCall=ctx.authMode==="publishable";
  if(cronCall){
   const timestamp=req.headers.get("x-omega-cron-timestamp")||"";
   const signature=req.headers.get("x-omega-cron-signature")||"";
