@@ -72,6 +72,7 @@ SELECT cron.schedule(
   WITH request AS (
     SELECT
       '{"action":"rotate"}'::jsonb AS body,
+      '{"action":"rotate"}'::text AS body_text,
       floor(extract(epoch FROM clock_timestamp()))::bigint AS ts,
       (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name='omega_motoristas_cron_secret' LIMIT 1) AS signing_secret
   )
