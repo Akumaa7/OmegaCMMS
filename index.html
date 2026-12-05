@@ -776,6 +776,14 @@ html,body,button,input,textarea,select,summary,a,[role="button"],[data-a]{-webki
 /* Ação destrutiva compacta no rodapé do formulário de problema */
 .ac [data-a="excluirProblema"]{flex:0 1 auto;min-width:0;max-width:100%;padding:6px 9px;font-size:12px;line-height:1.2;white-space:nowrap}
 .ac{flex-wrap:wrap}
+
+/* Alinhamento dos cartões de revisão no histórico do veículo */
+#hl .tl{width:100%;margin-left:0!important;padding-left:0!important}
+#hl .tl>.history-item{width:100%;margin-left:0!important;padding-left:0!important}
+#hl .revision-inline{width:100%;min-width:0}
+#hl .revision-inline>summary.history-card{box-sizing:border-box;width:100%;text-align:left;align-items:stretch;padding-left:12px;padding-right:12px}
+#hl .revision-inline .history-top{width:100%;justify-content:flex-start;text-align:left}
+#hl .revision-inline .history-description,#hl .revision-inline .history-foot{text-align:left;align-self:stretch}
 </style>
 </head>
 <body>
