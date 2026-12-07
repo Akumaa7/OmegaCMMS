@@ -1617,16 +1617,69 @@ function textoSolicitacaoPecas(o,selected){
 async function copiarTextoApp(t){
  try{await navigator.clipboard.writeText(t);return true}catch(e){const ta=document.createElement('textarea');ta.value=t;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();const ok=document.execCommand('copy');ta.remove();return ok}
 }
-function imprimirOS(){
- const page=document.querySelector('.os-page');if(!page)return;
- const accordions=[...page.querySelectorAll('details')],previous=accordions.map(d=>d.open);
- const restore=()=>{accordions.forEach((d,i)=>d.open=previous[i]);document.body.classList.remove('printing-os');window.removeEventListener('afterprint',restore)};
- accordions.forEach(d=>{d.open=true});
- document.body.classList.add('printing-os');
- window.addEventListener('afterprint',restore,{once:true});
- setTimeout(()=>{window.print();},120);
- // Fallback for mobile browsers that omit afterprint; keep all sections open while the print preview is active.
- setTimeout(()=>{if(document.body.classList.contains('printing-os'))restore()},60000);
+function servicosTexto(texto){return String(texto||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean).map((x,i)=>(i+1)+'. '+x)}
+async function imprimirOS(){
+ const o=S.ordens_servico.find(x=>x.id===view.osDetailId);if(!o)return;
+ const w=window.open('','_blank');if(!w){toast('Permita a abertura de janelas para gerar o PDF.');return}
+ const v=S.veiculos.find(x=>x.id===o.veiculo_id),ps=psOf(o);
+ const revs=S.revisoes.filter(r=>r.os_id===o.id).sort((a,b)=>String(a.registrada_em||a.data).localeCompare(String(b.registrada_em||b.data)));
+ const closed=o.status==='resolvida',status=closed?'CONCLUÍDA':o.status==='parcialmente_concluida'?'PARCIALMENTE CONCLUÍDA':o.status==='em_andamento'?'EM ANDAMENTO':'ABERTA';
+ const eh=x=>esc(String(x??'—')).replace(/\n/g,'<br>');
+ const shortWhen=value=>{if(!value)return '—';const d=new Date(value);return Number.isNaN(d.getTime())?'—':d.toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})};
+ const dateOpened=dataHoraEvento(o.aberta_em,o.data),dateClosed=closed?dataHoraEvento(o.resolvida_em_hora,o.resolvida_em||o.data):'Ainda não concluída';
+ const openedAt=new Date(o.aberta_em||((o.data||'')+'T00:00:00')),closedAt=new Date(o.resolvida_em_hora||o.resolvida_em||'');
+ let duration='—';
+ if(closed&&Number.isFinite(openedAt.getTime())&&Number.isFinite(closedAt.getTime())){
+  const mins=Math.max(0,Math.round((closedAt-openedAt)/60000)),hours=Math.floor(mins/60),rest=mins%60;
+  duration=hours?hours+' h'+(rest?' '+rest+' min':'') : mins+' min';
+ }else if(!closed)duration='Em andamento';
+ const total=revs.reduce((n,r)=>n+(Number(r.custo)||0),0);
+ const done=ps.filter(p=>['resolvido','nao_executado'].includes(p.status)).length;
+ const rowHtml=ps.map((p,i)=>{
+  const linked=revs.filter(r=>r.problema_id===p.id);
+  const services=linked.flatMap(r=>servicosTexto(r.descricao)).filter(Boolean);
+  const serviceHtml=services.length?services.map(x=>'<span class="service-item"><i>✓</i>'+eh(x)+'</span>').join(''):'<span class="empty">Não registrada</span>';
+  const piecesFromRevisions=linked.map(r=>String(r.pecas||'').trim()).filter(Boolean);
+  const pieces=piecesFromRevisions.length?piecesFromRevisions.join(', '):(p.pecas_solicitadas||[]).map(x=>(Number(x.quantidade)>1?String(Math.max(1,Number(x.quantidade)))+'x ':'')+String(x.nome||'').trim()).filter(Boolean).join(', ');
+  const latest=linked[linked.length-1],mechanic=latest?.mecanico_nome||S.mecanicos.find(m=>m.id===p.atribuido_mecanico_id)?.nome||'—';
+  const completion=p.resolvido_em||latest?.registrada_em||latest?.data;
+  const cost=linked.reduce((n,r)=>n+(Number(r.custo)||0),0);
+  const category=cat(p.categoria)||cat(scan(p.descricao||'').c[0]);
+  return '<tr><td class="number">'+String(i+1).padStart(2,'0')+'</td><td class="occurrence"><b>'+eh(p.descricao||'Ocorrência sem descrição')+'</b><small>'+eh(category?.nome||'Outro').toUpperCase()+' · '+eh(pName(p.status))+'</small></td><td class="execution">'+serviceHtml+'</td><td class="parts">'+(pieces?eh(pieces):'<span class="empty">—</span>')+'</td><td class="responsible">'+eh(mechanic)+'</td><td class="completed">'+( ['resolvido','nao_executado'].includes(p.status)?eh(shortWhen(completion)):'—')+'</td><td class="cost">'+(cost>0?fm(cost):'—')+'</td></tr>';
+ }).join('');
+ const used=new Set(),photoItems=[];
+ const addPhotos=(items,caption)=>items.forEach(a=>{
+  const key=a.id||fsrc(a);if(!key||used.has(key))return;
+  const src=fsrc(a);if(!src)return;used.add(key);
+  photoItems.push({src,caption:a.legenda||caption});
+ });
+ addPhotos(fotosDe(a=>a.os_id===o.id&&!a.problema_id&&!a.revisao_id),'Foto da abertura da OS');
+ ps.forEach((p,i)=>{
+  addPhotos(fotosDe(a=>a.problema_id===p.id&&a.etapa==='abertura'),'Ocorrência '+String(i+1).padStart(2,'0')+' · Foto da abertura');
+  const linked=revs.filter(r=>r.problema_id===p.id);
+  linked.forEach(()=>{});
+  linked.forEach(r=>addPhotos(fotosDe(a=>a.revisao_id===r.id),'Ocorrência '+String(i+1).padStart(2,'0')+' · Foto da execução'));
+  addPhotos(fotosDe(a=>a.problema_id===p.id&&a.etapa==='resposta'&&!a.revisao_id),'Ocorrência '+String(i+1).padStart(2,'0')+' · Foto adicional');
+ });
+ addPhotos(fotosDe(a=>a.os_id===o.id&&!used.has(a.id)),'Anexo da ordem de serviço');
+ const photoHtml=photoItems.length?'<section class="photo-section"><h2>Registro fotográfico</h2><div class="photo-grid">'+photoItems.map(x=>'<figure class="photo"><img src="'+esc(x.src)+'" alt="'+eh(x.caption)+'"><figcaption>'+eh(x.caption)+'</figcaption></figure>').join('')+'</div></section>':'';
+ const responsibleNames=[...new Set(revs.map(r=>String(r.mecanico_nome||'').trim()).filter(Boolean))];
+ const assignedNames=ps.map(p=>S.mecanicos.find(m=>m.id===p.atribuido_mecanico_id)?.nome).filter(Boolean);
+ const responsible=responsibleNames.length?responsibleNames.join(', '):(o.resolvida_por||assignedNames[0]||'Equipe de manutenção');
+ const requester=o.solicitante||'Não informado';
+ const issued=new Date().toLocaleDateString('pt-BR');
+ const css='@page{size:A4;margin:13mm 12mm 17mm}@page{@bottom-right{content:"Página " counter(page);font:7pt Arial;color:#737b84}}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff;color:#17202e;font:9pt/1.35 Arial,Helvetica,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{max-width:186mm;margin:0 auto;padding:0 0 8mm}.topline{display:flex;justify-content:space-between;align-items:center;border-bottom:1.5px solid #17202e;padding:0 0 7px;margin-bottom:14px}.brand{font-size:12pt;font-weight:800;letter-spacing:.03em}.brand span{font-weight:400}.doc-type{font-size:7.5pt;color:#68717d;text-transform:uppercase;letter-spacing:.07em;text-align:right}.hero{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;align-items:start;margin-bottom:13px}.hero h1{font-size:25pt;line-height:1;margin:0 0 3px;letter-spacing:-.03em}.vehicle-sub{font-size:9pt;color:#68717d;margin:0}.status-block{text-align:center;min-width:31mm}.status{display:inline-block;border:1px solid #aeb8c3;padding:4px 9px;font-size:8pt;font-weight:800;white-space:nowrap}.status.done{border-color:#55a878;background:#e2f7e9;color:#187944}.priority{font-size:7.5pt;color:#68717d;margin:4px 0 0}.plate{min-width:35mm;text-align:center;font-size:15pt;font-weight:800;border:1.5px solid #17202e;padding:6px 9px;white-space:nowrap}.meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 14px;border:1px solid #dce1e6;background:#f8f9fa;padding:10px 11px;margin:12px 0 15px}.meta span{display:flex;flex-direction:column;min-width:0;gap:1px}.meta small{font-size:6.8pt;color:#737d88;text-transform:uppercase;letter-spacing:.04em}.meta b{font-size:9pt;overflow-wrap:anywhere}.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0 0 16px}.kpi{padding:0 10px;border-right:1px solid #dce1e6}.kpi:first-child{padding-left:11px}.kpi:last-child{border:0}.kpi small{display:block;font-size:7pt;color:#737d88;text-transform:uppercase;letter-spacing:.04em}.kpi b{display:block;font-size:14pt;line-height:1.2;margin-top:2px}.kpi .money{color:#18864a}.section-title{display:flex;justify-content:space-between;align-items:baseline;margin:15px 0 7px}.section-title h2,.photo-section h2{font-size:12pt;margin:0;font-weight:800}.section-title span{font-size:7.5pt;color:#68717d}table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:8pt}thead{display:table-header-group}th{text-align:left;font-size:6.8pt;color:#68717d;text-transform:uppercase;letter-spacing:.025em;padding:6px 4px;border-bottom:1.5px solid #17202e;vertical-align:bottom}td{padding:7px 4px;border-bottom:1px solid #e0e4e8;vertical-align:top;overflow-wrap:anywhere}tbody tr:last-child td{border-bottom:1.5px solid #17202e}.number{font-weight:800;width:4%}.occurrence{width:21%}.occurrence b{font-size:8.2pt;display:block;line-height:1.25}.occurrence small{display:block;color:#68717d;font-size:6.8pt;text-transform:uppercase;margin-top:3px}.execution{width:22%}.service-item{display:block;margin:0 0 2px;line-height:1.25}.service-item i{font-style:normal;color:#18864a;font-weight:800;margin-right:4px}.parts{width:15%}.responsible{width:9%}.completed{width:13%;white-space:nowrap}.cost{width:12%;text-align:right;font-weight:700;white-space:nowrap}.empty{color:#8a929b}.total-row td{border:0;padding-top:8px;font-weight:800}.total-row .total-label{text-align:right;text-transform:uppercase}.total-row .total-value{color:#18864a;font-size:10pt;text-align:right}.photo-section{margin-top:22px}.photo-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 10px;margin-top:9px}.photo{margin:0;min-width:0;break-inside:avoid}.photo img{display:block;width:100%;height:48mm;object-fit:contain;border:1px solid #dce1e6;background:#f7f8f9}.photo figcaption{font-size:7pt;color:#68717d;margin-top:4px;overflow-wrap:anywhere}.signatures{display:grid;grid-template-columns:1fr 1fr;gap:18mm;margin-top:25mm;break-inside:avoid}.signature{border-top:1px solid #303844;padding-top:5px;font-size:7.5pt;color:#68717d}.footer{position:fixed;bottom:-11mm;left:0;right:0;border-top:1px solid #e0e4e8;padding-top:4px;font-size:7pt;color:#737b84;display:flex;justify-content:space-between}.footer .page:after{content:counter(page)}@media screen{body{padding:12mm;box-shadow:0 0 18px #0002}.footer{position:static;margin-top:20px}}@media print{tr,.photo,.signatures{break-inside:avoid}body{padding-bottom:0}}';
+ const meta='<div class="meta"><span><small>Data de abertura</small><b>'+eh(dateOpened)+'</b></span><span><small>Solicitante</small><b>'+eh(requester)+'</b></span><span><small>Tipo de manutenção</small><b>'+eh(tipoNome(o.tipo))+'</b></span><span><small>Leitura na abertura</small><b>'+eh(leitura(o.km,o.hs)||'Não informada')+'</b></span><span><small>Setor / CT</small><b>'+eh(v?.setor||'Não informado')+'</b></span><span><small>Conclusão</small><b>'+eh(dateClosed)+'</b></span></div>';
+ const kpis='<div class="kpis"><div class="kpi"><small>Ocorrências</small><b>'+done+' de '+ps.length+' concluídas</b></div><div class="kpi"><small>Duração total</small><b>'+eh(duration)+'</b></div><div class="kpi"><small>Custo total</small><b class="money">'+(total>0?fm(total):'Sem custo')+'</b></div></div>';
+ const table='<div class="section-title"><h2>Ocorrências e execuções</h2></div><table><colgroup><col style="width:4%"><col style="width:21%"><col style="width:22%"><col style="width:15%"><col style="width:9%"><col style="width:13%"><col style="width:12%"></colgroup><thead><tr><th>Nº</th><th>Ocorrência</th><th>Execução</th><th>Peças</th><th>Resp.</th><th>Concluído</th><th style="text-align:right">Custo</th></tr></thead><tbody>'+(rowHtml||'<tr><td colspan="7">Nenhuma ocorrência registrada.</td></tr>')+'</tbody><tfoot><tr class="total-row"><td colspan="6" class="total-label">Total</td><td class="total-value">'+(total>0?fm(total):'—')+'</td></tr></tfoot></table>';
+ const html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(numeroOS(o))+' · Relatório de ordem de serviço</title><style>'+css+'</style></head><body>'+
+ '<header class="topline"><b class="brand">OMEGA <span>CMMS</span></b><span class="doc-type">Relatório de ordem de serviço · '+esc(numeroOS(o))+'</span></header>'+
+ '<section class="hero"><div><h1>'+esc(numeroOS(o))+'</h1><p class="vehicle-sub">'+esc([v?.marca,v?.modelo,v?.ano].filter(Boolean).join(' · ')||'Veículo não identificado')+'</p></div><div class="status-block"><span class="status '+(closed?'done':'')+'">'+status+'</span><p class="priority">'+(o.prioridade==='urgente'?'Prioridade urgente':'Prioridade normal')+'</p></div>'+(v?.placa?'<div class="plate">'+esc(v.placa)+'</div>':'')+'</section>'+
+ meta+(relatoOriginalExclusivo(o)?'<section style="border:1px solid #dce1e6;padding:9px 11px;margin:10px 0 12px;break-inside:avoid"><h2 style="font-size:9pt;margin:0 0 5px">Relato original</h2><p style="margin:0;white-space:pre-wrap">'+eh(relatoOriginalExclusivo(o))+'</p></section>':'')+kpis+table+photoHtml+
+ '<section class="signatures"><div class="signature">Responsável pela execução · '+eh(responsible)+'</div><div class="signature">Solicitante · '+eh(requester)+'</div></section>'+
+ '<footer class="footer"><span>Emitido em '+issued+' · Omega CMMS</span><span class="page">Página </span></footer>'+
+ '<script>window.addEventListener("load",()=>{const imgs=[...document.images];Promise.all(imgs.map(i=>i.complete?Promise.resolve():new Promise(r=>{i.onload=i.onerror=r}))).then(()=>setTimeout(()=>window.print(),400))});<\/script></body></html>';
+ w.document.open();w.document.write(html);w.document.close();
 }
 function osDetalhePagina(){
  const o=S.ordens_servico.find(x=>x.id===view.osDetailId);
