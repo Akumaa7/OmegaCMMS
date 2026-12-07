@@ -55,7 +55,7 @@ Deno.serve(async (req: Request) => {
     .maybeSingle();
 
   if (callerError) return json({ error: "Não foi possível validar as permissões." }, 500);
-  if (!caller?.ativo || !caller.pode_gerenciar_usuarios || caller.tipo_perfil === "motorista") {
+  if (!caller?.ativo || caller.usuario !== "marcos" || caller.tipo_perfil !== "administrador" || caller.pode_gerenciar_usuarios !== true) {
     return json({ error: "Apenas um administrador ativo pode gerenciar usuários." }, 403);
   }
 
@@ -192,6 +192,7 @@ Deno.serve(async (req: Request) => {
       user_id: created.user.id,
       mecanico_id: mechanicId,
       usuario: username,
+      tipo_perfil: "mecanico",
       pode_gerenciar_usuarios: false,
       ativo: true,
     });
