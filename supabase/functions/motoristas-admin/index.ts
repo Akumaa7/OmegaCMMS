@@ -26,7 +26,7 @@ Deno.serve(async(req)=>{
   const actorId=String(ctx.userClaims?.id || ctx.jwtClaims?.sub || "");
   if(!actorId)return json({error:"Sessão inválida."},401);
   const {data:row,error:e}=await admin.from("omega_acessos").select("user_id,ativo,pode_gerenciar_usuarios,tipo_perfil,usuario").eq("user_id",actorId).maybeSingle();
-  if(e||!row?.ativo||!row.pode_gerenciar_usuarios||row.tipo_perfil==="motorista"||row.usuario!=="marcos")return json({error:"Apenas administrador ativo pode consultar ou configurar a senha."},403);
+  if(e||!row?.ativo||row.usuario!=="marcos"||row.tipo_perfil!=="administrador"||row.pode_gerenciar_usuarios!==true)return json({error:"Apenas Marcos, como administrador ativo, pode consultar ou configurar a senha."},403);
  }
  const generate=async()=>{
   const password=rand(30)+"aA9!";
