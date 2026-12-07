@@ -5,6 +5,8 @@ Deno.serve(async(req)=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
  if(req.method!=="POST")return json({error:"Método não permitido."},405);
  const url=Deno.env.get("SUPABASE_URL")!,anon=Deno.env.get("SUPABASE_ANON_KEY")!,key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+ let knownPhotoIds:string[]=[];try{const body=await req.json();if(Array.isArray(body?.known_photo_ids))knownPhotoIds=body.known_photo_ids.filter((id:unknown)=>typeof id==="string")}catch{}
+ const knownPhotoSet=new Set(knownPhotoIds);
  const auth=req.headers.get("Authorization")||"";
  if(!auth.startsWith("Bearer "))return json({error:"Sessão não informada."},401);
  const token=auth.slice(7),client=createClient(url,anon,{auth:{persistSession:false,autoRefreshToken:false},global:{headers:{Authorization:auth}}}),admin=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
@@ -20,11 +22,21 @@ Deno.serve(async(req)=>{
  const {data:sessionValid,error:sessionError}=await admin.rpc("omega_motoristas_session_valid",{p_user_id:u.user.id,p_session_id:claims.session_id});
  if(sessionError||sessionValid!==true)return json({error:"Esta sessão é anterior à última troca de senha. Entre novamente com a senha atual."},401);
  if(new Date(cfg.senha_expira_em).getTime()<=Date.now()-5*60*1000)return json({error:"A senha expirou e aguarda renovação automática."},401);
- const [v,o,r]=await Promise.all([
+ const [v,o,r,p,c,a,m,cat]=await Promise.all([
   admin.from("veiculos").select("id,placa,chassi,marca,modelo,ano,cor,km,hs,setor,prox_km,prox_hs,prox_data").order("placa"),
-  admin.from("ordens_servico").select("id,veiculo_id,km,hs,descricao,prioridade,solicitante,data,status,aberta_em,resolvida_em,resolvida_em_hora,categoria").order("data",{ascending:false}),
-  admin.from("revisoes").select("id,veiculo_id,data,registrada_em,tipo,km,hs,descricao,pecas,prox_km,prox_hs,prox_data,os_id").order("data",{ascending:false})
+  admin.from("ordens_servico").select("id,numero,veiculo_id,km,hs,descricao,prioridade,solicitante,data,status,aberta_em,resolvida_em,resolvida_em_hora,resolvida_por,categoria,tipo,retorno_de,retorno_resp,retornos,criado_por").order("data",{ascending:false}),
+  admin.from("revisoes").select("id,veiculo_id,data,registrada_em,tipo,km,hs,descricao,pecas,prox_km,prox_hs,prox_data,os_id,problema_id,mecanico_nome,custo,causa_raiz,retorno_de,retorno_resp,categoria").order("data",{ascending:false}),
+  admin.from("os_problemas").select("id,os_id,categoria,tipo,descricao,status,atribuido_mecanico_id,criado_por,criado_em,atualizado_em,resolvido_em,resolvido_por,justificativa_encerramento,retorno_de,retorno_resp,ordem,peca_aguardada,observacao_peca,pecas_solicitadas,observacao_solicitacao").order("ordem"),
+  admin.from("os_problema_comentarios").select("id,problema_id,conteudo,criado_por,autor_nome,criado_em").order("criado_em"),
+  admin.from("anexos").select("id,os_id,revisao_id,problema_id,etapa,caminho,legenda,criado_em").order("criado_em"),
+  admin.from("mecanicos").select("id,nome").order("nome"),
+  admin.from("categorias").select("id,nome").order("nome")
  ]);
- if(v.error||o.error||r.error)return json({error:"Não foi possível carregar os dados autorizados."},500);
- return json({veiculos:v.data||[],ordens_servico:o.data||[],revisoes:r.data||[]});
+ if(v.error||o.error||r.error||p.error||c.error||a.error||m.error||cat.error)return json({error:"Não foi possível carregar o histórico completo autorizado."},500);
+ const anexos=await Promise.all((a.data||[]).map(async (item)=>{
+  if(knownPhotoSet.has(item.id))return item;
+  const {data:photo}=await admin.storage.from("os-fotos").createSignedUrl(item.caminho,600);
+  return {...item,signed_url:photo?.signedUrl||null};
+ }));
+ return json({veiculos:v.data||[],ordens_servico:o.data||[],revisoes:r.data||[],os_problemas:p.data||[],os_problema_comentarios:c.data||[],anexos,mecanicos:m.data||[],categorias:cat.data||[]});
 });
