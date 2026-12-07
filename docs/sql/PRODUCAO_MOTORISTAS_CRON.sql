@@ -1,13 +1,12 @@
 -- OmegaCMMS produção: agendamento semanal da senha de motoristas
 -- Executar SOMENTE após:
--- 1) aplicar PRODUCAO_RUNTIME_ALIGNMENT.sql;
--- 2) implantar motoristas-admin com verify_jwt=false e autenticação interna validada;
--- 3) executar a ação setup como Marcos (isso cria omega_motoristas_cron_secret);
--- 4) criar no Vault os secrets project_url e secret_key com valores exclusivos de PRODUÇÃO;
---    secret_key deve conter a Secret API Key chamada 'default' do projeto,
---    pois motoristas-admin usa auth: ['user','secret'] (não aceita chave nomeada).
+-- 1) implantar motoristas-admin com verify_jwt=false;
+-- 2) confirmar no Vault os secrets exclusivos de PRODUÇÃO:
+--    project_url, publishable_key e omega_motoristas_cron_secret;
+-- 3) confirmar que o código da função valida sessão administrativa ou assinatura HMAC.
 --
--- Não contém URLs, chaves ou senhas em texto. Não copiar o job do projeto de teste.
+-- A chave publishable é pública; o segredo HMAC permanece no Vault e nunca é enviado.
+-- Não copiar URLs, chaves, senhas ou valores do ambiente de teste.
 
 DO $preflight$
 DECLARE
@@ -117,7 +116,7 @@ SELECT cron.schedule(
 --              WHERE jobname='omega-motoristas-password-rotation')
 -- ORDER BY start_time DESC LIMIT 10;
 
--- Segurança: a fila do pg_net contém a secret API key de produção, timestamp e assinatura HMAC temporária.
+-- Segurança: a fila do pg_net contém a publishable key de produção, timestamp e assinatura HMAC temporária.
 -- O segredo HMAC nunca é enviado.
 -- A função receptora aceita a assinatura por até 300 segundos e a operação
 -- rotate é idempotente: após uma rotação bem-sucedida, chamadas repetidas são ignoradas.
