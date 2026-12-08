@@ -528,14 +528,13 @@ html,body,button,input,textarea,select,summary,a,[role="button"],[data-a]{-webki
 .os-list-card-v2{display:flex;flex-direction:column;gap:11px;margin:0 0 11px;padding:14px 15px;background:var(--sf);border:1px solid var(--ln);border-left:4px solid var(--wn);border-radius:14px;box-shadow:0 2px 8px #10182808;cursor:pointer;transition:transform .16s,border-color .16s,box-shadow .16s;animation:osCardIn .24s both;animation-delay:calc(var(--i,0)*22ms)}
 .os-list-card-v2.is-done{border-left-color:var(--ok)}.os-list-card-v2:hover{transform:translateY(-1px);box-shadow:0 6px 18px #10182810}.os-list-card-v2:focus-visible{outline:2px solid var(--pr);outline-offset:2px}
 .os-v2-top,.os-v2-footer,.os-v2-progress-label{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
-.os-v2-number{font-size:11px;font-weight:800;letter-spacing:.045em;color:var(--mu)}
-.os-v2-status{font-size:11px;font-weight:750;padding:4px 9px;border-radius:999px;background:color-mix(in srgb,var(--wn) 13%,var(--sf));color:var(--ink);white-space:nowrap}
+.os-v2-number{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:800;letter-spacing:.045em;color:var(--mu)}.os-v2-number svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.os-v2-status{font-size:11px;font-weight:750;padding:3px 8px;border-radius:999px;background:color-mix(in srgb,var(--wn) 13%,var(--sf));color:var(--ink);white-space:nowrap}
 .os-v2-status.is-urgent{background:#c8102e18;color:#c8102e}.os-v2-status.is-complete{background:#1e8e5a18;color:#1e8e5a}
-.os-v2-vehicle{display:flex;align-items:center;gap:11px;min-width:0}.os-v2-plate{flex:0 0 auto}.os-v2-plate .pl b{font-size:15px;padding:3px 8px}
-.os-v2-vehicle-name{display:flex;flex-direction:column;gap:2px;min-width:0}.os-v2-vehicle-name strong{font-size:15px;line-height:1.3;overflow-wrap:anywhere}.os-v2-vehicle-name small{font-size:11px;color:var(--mu)}
-.os-v2-progress{display:flex;flex-direction:column;gap:6px}.os-v2-progress-label{font-size:11px;color:var(--mu)}.os-v2-progress-label b{font-weight:700;color:var(--ink)}
-.os-v2-progress-track{height:5px;border-radius:99px;background:var(--ln);overflow:hidden}.os-v2-progress-track i{display:block;height:100%;border-radius:inherit;background:var(--ok);transition:width .28s ease}
-.os-v2-footer{padding-top:2px;font-size:10px;color:var(--mu)}.os-v2-footer>span:first-child{min-width:0;overflow-wrap:anywhere}.os-v2-open-hint{color:var(--pr);font-weight:700;white-space:nowrap}
+.os-v2-vehicle{display:flex;align-items:center;gap:9px;min-width:0}.os-v2-plate{flex:0 0 auto}.os-v2-plate .pl b{font-size:14px;padding:2px 7px}
+.os-v2-vehicle-name{display:flex;flex-direction:column;gap:1px;min-width:0}.os-v2-vehicle-name strong{font-size:14px;line-height:1.25;overflow-wrap:anywhere}.os-v2-vehicle-name small{font-size:10px;color:var(--mu)}
+.os-v2-problem{font-size:12px;line-height:1.3;color:var(--ink);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.os-v2-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:1px;font-size:10px;color:var(--mu)}.os-v2-footer>span{display:inline-flex;align-items:center;gap:4px;min-width:0}.os-v2-footer svg{width:12px;height:12px;flex:none;fill:none;stroke:currentColor;stroke-width:1.35;stroke-linecap:round;stroke-linejoin:round}.os-v2-count{font-weight:700;color:var(--ink)}.os-v2-date{overflow-wrap:anywhere}
 .os-v2-actions{display:flex;justify-content:flex-end;gap:6px;padding-top:8px;border-top:1px solid var(--ln)}.os-v2-actions:empty{display:none}.os-v2-actions .btn{min-height:32px}
 @keyframes osCardIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:520px){.os-list-card-v2{padding:12px;gap:10px}.os-v2-vehicle-name strong{font-size:14px}.os-v2-footer{align-items:flex-start}.os-v2-actions{justify-content:flex-start}}
@@ -1850,10 +1849,10 @@ function numeroOS(o){return Number.isFinite(Number(o?.numero))?'OS-'+String(Numb
   const total=ps.length,pct=total?Math.round(done/total*100):0;
   const status=o.status==='resolvida'?'Concluída':o.status==='parcialmente_concluida'?'Parcial':o.status==='em_andamento'?'Em andamento':o.prioridade==='urgente'?'Urgente':'Aberta';
   return `<article class="os-list-card-v2 ${ab?'is-open':'is-done'}" data-a="osDetalhe" data-p="${o.id}" style="--i:${Math.min(k,8)}" tabindex="0" role="button" aria-label="Abrir ${numeroOS(o)}">
-   <div class="os-v2-top"><span class="os-v2-number">${numeroOS(o)}</span><span class="os-v2-status ${o.prioridade==='urgente'&&ab?'is-urgent':o.status==='resolvida'?'is-complete':'is-normal'}">${status}</span></div>
+   <div class="os-v2-top"><span class="os-v2-number"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 2 3 14M11 2 9 14M2 6h12M1 10h12"/></svg>${numeroOS(o)}</span><span class="os-v2-status ${o.prioridade==='urgente'&&ab?'is-urgent':o.status==='resolvida'?'is-complete':'is-normal'}">${status}</span></div>
    <div class="os-v2-vehicle"><span class="os-v2-plate">${plate(v?.placa||'—')}</span><div class="os-v2-vehicle-name"><strong>${esc([v?.marca,v?.modelo].filter(Boolean).join(' ')||'Veículo não identificado')}</strong><small>${esc(v?.setor||'')}</small></div></div>
-   <div class="os-v2-progress"><div class="os-v2-progress-label"><span>${total} ocorrência(s)</span><b>${done} de ${total} concluído(s)</b></div><div class="os-v2-progress-track"><i style="width:${pct}%"></i></div></div>
-   <div class="os-v2-footer"><span>Aberta em ${esc(dataHoraEvento(o.aberta_em,o.data))}</span><span class="os-v2-open-hint">Abrir OS <b>→</b></span></div>
+   <div class="os-v2-problem">${scan(resumoProblemas(o)||'Sem descrição registrada').h}</div>
+   <div class="os-v2-footer"><span class="os-v2-count"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3h10M3 6.5h10M3 10h6M3 13h6"/></svg>${total} ${total===1?'ocorrência':'ocorrências'}</span><span class="os-v2-date"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3.5" width="12" height="10.5" rx="1.5"/><path d="M5 2v3M11 2v3M2 6.5h12M8 8.5v2l1.5 1"/></svg>${esc(dataHoraEvento(o.aberta_em,o.data))}</span></div>
    <div class="os-v2-actions">${podeEditarOS(o)?`<button class="btn sm" data-a="editarOS" data-p="${o.id}">Editar</button>`:''}${P.admin?`<button class="btn sm dg" data-a="excluirOS" data-p="${o.id}">Excluir</button>`:''}</div>
   </article>`;
  }).join('')}
