@@ -726,11 +726,19 @@ html,body,button,input,textarea,select,summary,a,[role="button"],[data-a]{-webki
 .os-kanban-slide{flex:0 0 100%;width:100%;min-width:0;box-sizing:border-box;scroll-snap-align:center;scroll-snap-stop:always;border-radius:0;padding:10px;background:transparent;border:0;}
 .os-kanban-head{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:3px 2px 10px;font-size:12px;color:var(--ink)}
 .os-kanban-head small{color:var(--mu);font-weight:600}
-.os-kanban-card{display:block;width:100%;text-align:left;border:0;border-radius:8px;background:var(--sf);padding:11px;margin:0 0 8px;color:var(--ink);cursor:pointer;box-shadow:none;transition:background-color .18s,transform .18s}
+.os-kanban-card{display:flex;flex-direction:column;gap:5px;width:100%;text-align:left;border:0;border-radius:8px;background:var(--sf);padding:9px 10px;margin:0 0 7px;color:var(--ink);cursor:pointer;box-shadow:none;transition:background-color .18s,transform .18s}
 .os-kanban-card:last-child{margin-bottom:0}
 .os-kanban-card:hover{transform:translateY(-1px);background:color-mix(in srgb,var(--sf) 92%,var(--ink) 8%);box-shadow:none}
-.os-kanban-card b{display:block;font-size:13px}.os-kanban-card small{display:block;color:var(--mu);font-size:11px;margin-top:4px}
-.os-kanban-card .os-kanban-progress{height:4px;border-radius:9px;background:var(--bg);overflow:hidden;margin-top:8px}.os-kanban-card .os-kanban-progress i{display:block;height:100%;background:var(--ok);border-radius:9px}
+.os-kanban-top,.os-kanban-meta{display:flex;align-items:center;justify-content:space-between;gap:7px;min-width:0}
+.os-kanban-top b{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:800;color:var(--mu)}
+.os-kanban-top b svg,.os-kanban-meta svg{width:12px;height:12px;flex:none;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.os-kanban-status{font-size:10px;font-style:normal;font-weight:700;padding:2px 6px;border-radius:99px;background:color-mix(in srgb,var(--wn) 13%,var(--sf));color:var(--ink);white-space:nowrap}
+.os-kanban-status.done{background:#1e8e5a18;color:#1e8e5a}.os-kanban-status.urgent{background:#c8102e18;color:#c8102e}
+.os-kanban-vehicle{font-size:13px;font-weight:700;line-height:1.25;overflow-wrap:anywhere}
+.os-kanban-problem{font-size:11px;line-height:1.3;color:var(--mu);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.os-kanban-meta{font-size:10px;color:var(--mu);padding-top:1px;flex-wrap:wrap}
+.os-kanban-meta>span{display:inline-flex;align-items:center;gap:4px;min-width:0}
+.os-kanban-count{font-weight:700;color:var(--ink)}.os-kanban-date{overflow-wrap:anywhere}
 .os-board-empty{padding:24px 12px;text-align:center;color:var(--mu);font-size:12px;border:1px dashed var(--ln);border-radius:9px;background:var(--sf)}
 @media(max-width:520px){.os-status-tabs{gap:8px}.os-status-tab.active{padding:0 10px}.os-kanban-slide{padding:9px}}
 @media(prefers-reduced-motion:reduce){.sk-line{animation:none}.os-board-shell,.os-status-tab,.os-status-tab i,.os-status-tab span,.os-status-tab small,.os-kanban-card{transition:none!important}.os-kanban-track{scroll-behavior:auto}}
@@ -1881,8 +1889,15 @@ function osKanban(){
  const slides=OS_BOARD_STATES.map(([status,label,color])=>{
   const rows=list.filter(o=>o.status===status).sort((a,b)=>(Date.parse(b.aberta_em||'')||instanteHistorico(b))-(Date.parse(a.aberta_em||'')||instanteHistorico(a)));
   const cards=rows.length?rows.map(o=>{
-   const v=S.veiculos.find(x=>x.id===o.veiculo_id),ps=psOf(o),done=ps.filter(p=>['resolvido','nao_executado'].includes(p.status)).length,pct=ps.length?Math.round(done/ps.length*100):0;
-   return '<button type="button" class="os-kanban-card" data-a="osDetalhe" data-p="'+o.id+'"><b>'+numeroOS(o)+' · '+esc(v?.placa||'Sem placa')+'</b><small>'+esc([v?.marca,v?.modelo].filter(Boolean).join(' '))+'</small><small>'+ps.length+' ocorrência(s) · '+done+' concluído(s)'+(o.prioridade==='urgente'?' · Urgente':'')+'</small><div class="os-kanban-progress"><i style="width:'+pct+'%"></i></div></button>';
+   const v=S.veiculos.find(x=>x.id===o.veiculo_id),ps=psOf(o),total=ps.length;
+   const st=o.status==='resolvida'?'Concluída':o.status==='parcialmente_concluida'?'Parcial':o.status==='em_andamento'?'Em andamento':o.prioridade==='urgente'?'Urgente':'Aberta';
+   const problema=ps.map(p=>p.descricao).filter(Boolean).join(' · ')||o.relato_original||'Sem descrição registrada';
+   return '<button type="button" class="os-kanban-card" data-a="osDetalhe" data-p="'+o.id+'">'+
+    '<span class="os-kanban-top"><b><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 2 3 14M11 2 9 14M2 6h12M1 10h12"/></svg>'+numeroOS(o)+'</b><em class="os-kanban-status '+(o.status==='resolvida'?'done':o.prioridade==='urgente'?'urgent':'')+'">'+st+'</em></span>'+
+    '<span class="os-kanban-vehicle">'+esc(v?.placa||'Sem placa')+' · '+esc([v?.marca,v?.modelo].filter(Boolean).join(' ')||'Veículo não identificado')+'</span>'+
+    '<span class="os-kanban-problem">'+esc(problema)+'</span>'+
+    '<span class="os-kanban-meta"><span class="os-kanban-count"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3h10M3 6.5h10M3 10h6M3 13h6"/></svg>'+total+' '+(total===1?'ocorrência':'ocorrências')+'</span><span class="os-kanban-date"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3.5" width="12" height="10.5" rx="1.5"/><path d="M5 2v3M11 2v3M2 6.5h12M8 8.5v2l1.5 1"/></svg>'+esc(dataHoraEvento(o.aberta_em,o.data))+'</span></span>'+
+   '</button>';
   }).join(''):'<div class="os-board-empty">Nenhuma OS '+label.toLowerCase()+'</div>';
   return '<section class="os-kanban-slide" data-status="'+status+'" style="--slide-accent:'+color+'"><div class="os-kanban-head"><b>'+label+'</b><small>'+rows.length+' '+(rows.length===1?'ordem':'ordens')+'</small></div>'+cards+'</section>';
  }).join('');
