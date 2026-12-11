@@ -1188,7 +1188,7 @@ const X={
  delCat:id=>{const c=cat(id);if(c)modal(`<h3>Excluir ${esc(c.nome)}?</h3><p>Os textos deixam de ser marcados com esta categoria. Revisões e OS que a usavam ficam sem categoria fixa.</p><div class="ac"><button class="btn" data-a="close">Cancelar</button><button class="btn dg" data-a="delCatOk" data-p="${id}">Excluir categoria</button></div>`)},
  delCatOk:id=>{del('categorias',id);D.close();renderMain(true);toast('Categoria excluída')},
  instalar:async()=>{if(!ip)return;const e=ip;ip=null;const b=$('#ins');if(b)b.hidden=true;e.prompt();await e.userChoice.catch(()=>{})},
- verVei:id=>{if(!view.id)history.pushState({omegaVehicle:true},'','#veiculo');view.tab='vei';view.id=id;view.h=null;view.ex={};renderMain(true);paintHead();scrollTo(0,0)},
+ verVei:id=>{if(!view.id)history.pushState({omegaVehicle:true},'','#veiculo');view.osDetailId=null;view.osReturn=null;view.tab='vei';view.id=id;view.h=null;view.ex={};renderMain(true);paintHead();scrollTo(0,0)},
  pnCategoria:id=>{view.pnCat=id;view.pnVei=null;renderMain(true);scrollTo(0,0)},pnVeiculo:id=>{view.pnVei=id;renderMain(true);scrollTo(0,0)},pnVoltar:()=>{view.pnCat=null;view.pnVei=null;renderMain(true);scrollTo(0,0)},pnVoltarVeiculos:()=>{view.pnVei=null;renderMain(true);scrollTo(0,0)},
  rv:id=>{const r=S.revisoes.find(x=>x.id===id);if(r)detalheRevisao(r)},
  copiarOS:id=>copiarRelatorioOS(id),
