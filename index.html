@@ -961,6 +961,7 @@ async function run(o){
  if(o.op==='fotoDel'){const z=await sb.from('anexos').delete().eq('id',o.id);if(z.error)throw z.error;const check=await sb.from('anexos').select('id').eq('id',o.id).maybeSingle();if(check.error)throw check.error;if(check.data)throw new Error('O servidor não confirmou a remoção da foto.');if(o.path){const rm=await sb.storage.from(BUCKET).remove([o.path]);if(rm.error)throw rm.error}return}
  if(o.t==='anexos'&&o.op==='up'){const b=await idb('readonly',s=>s.get(o.row.id));
   if(b){const r=await sb.storage.from(BUCKET).upload(o.row.caminho,b,{contentType:'image/jpeg',upsert:true});if(r.error)throw r.error}}
+ if(o.op==='revisionNext'){const r=await sb.from('revisoes').update(o.patch).eq('id',o.id);if(r.error)throw r.error;return}
  if(o.t==='os_problemas'&&o.op==='up'){
   const row={...o.row};
   /* Em registros antigos, criado_por pode ser NULL. Upsert exige a política
@@ -2101,14 +2102,18 @@ function evs(){const h=hoje(),L=[];S.revisoes.forEach(r=>{if(r.tipo!=='preventiv
 function formProximaRevisaoOS(o){
  const v=S.veiculos.find(x=>x.id===o.veiculo_id);if(!v)return;
  const iv=info(v);
- modal('<form data-f="proximaOS"><input type="hidden" name="vid" value="'+v.id+'"><h3>OS concluída</h3><p class="mu">'+esc(v.placa)+' · '+esc(v.modelo)+'</p><p>Agora que todas as ocorrências foram resolvidas, informe quando será a próxima revisão.</p><div class="g2"><label>Próxima revisão (KM)<input name="pkm" type="number" min="0" step="1" value="'+(iv.pk??'')+'" placeholder="Opcional"></label><label>Próxima revisão (HS)<input name="phs" type="number" min="0" step="0.1" value="'+(iv.ph??'')+'" placeholder="Opcional"></label></div><p class="err" id="ferr"></p><div class="ac"><button type="button" class="btn" data-a="close">Agora não</button><button class="btn pri">Salvar próxima revisão</button></div></form>');
+ modal('<form data-f="proximaOS"><input type="hidden" name="vid" value="'+v.id+'"><input type="hidden" name="osid" value="'+o.id+'"><h3>OS concluída</h3><p class="mu">'+esc(v.placa)+' · '+esc(v.modelo)+'</p><p>Agora que todas as ocorrências foram resolvidas, informe quando será a próxima revisão.</p><div class="g2"><label>Próxima revisão (KM)<input name="pkm" type="number" min="0" step="1" value="'+(iv.pk??'')+'" placeholder="Opcional"></label><label>Próxima revisão (HS)<input name="phs" type="number" min="0" step="0.1" value="'+(iv.ph??'')+'" placeholder="Opcional"></label></div><p class="err" id="ferr"></p><div class="ac"><button type="button" class="btn" data-a="close">Agora não</button><button class="btn pri">Salvar próxima revisão</button></div></form>');
 }
 F.proximaOS=f=>{
- const v=S.veiculos.find(x=>x.id===f.vid.value),er=m=>$('#ferr').textContent=m;if(!v)return er('Veículo não encontrado.');
+ const v=S.veiculos.find(x=>x.id===f.vid.value),osid=f.osid.value,er=m=>$('#ferr').textContent=m;if(!v)return er('Veículo não encontrado.');
  const iv=info(v),pkm=f.pkm.value===''?null:Number(f.pkm.value),phs=f.phs.value===''?null:Number(f.phs.value);
  if(pkm!==null&&(!Number.isFinite(pkm)||pkm<0||iv.km!==null&&iv.km!==undefined&&pkm<=iv.km))return er('A próxima revisão em KM precisa ser maior que a leitura atual.');
  if(phs!==null&&(!Number.isFinite(phs)||phs<0||iv.hs!==null&&iv.hs!==undefined&&phs<=iv.hs))return er('A próxima revisão em HS precisa ser maior que a leitura atual.');
- put('veiculos',{...v,prox_km:pkm,prox_hs:phs});D.close();renderMain(false);toast('Próxima revisão atualizada.')
+ const linked=S.revisoes.filter(r=>r.os_id===osid&&r.veiculo_id===v.id).sort((a,b)=>String(b.registrada_em||b.data).localeCompare(String(a.registrada_em||a.data)))[0];
+ if(!linked)return er('Não encontrei a revisão desta OS no histórico. Nenhum dado foi alterado.');
+ const patch={prox_km:pkm,prox_hs:phs,prox_data:null};
+ Object.assign(linked,patch);S.q.push({t:'revisoes',op:'revisionNext',id:linked.id,patch,actor_id:P.user});save();
+ put('veiculos',{...v,prox_km:pkm,prox_hs:phs});D.close();renderMain(false);toast('Próxima revisão atualizada no veículo e no histórico.')
 };
 const revOriginal=F.rev;
 F.rev=async f=>{const pid=f.problem?.value||'',p=pid&&S.os_problemas.find(x=>x.id===pid),before=S.revisoes.length;if(pid&&!p)return $('#ferr').textContent='Ocorrência não encontrada.';if(pid){const additions=pieceDrafts['exec-'+pid]||[],previous=Array.isArray(p.pecas_solicitadas)?p.pecas_solicitadas:[],all=[...previous,...additions].filter(x=>String(x.nome||'').trim());f.pecas.value=all.map(x=>String(Math.max(1,Number(x.quantidade)||1))+'x '+String(x.nome).trim()).join(', ')}await revOriginal(f);if(pid){const r=S.revisoes.slice(before).find(x=>x.problema_id===pid);if(r){put('os_problemas',{...p,status:'resolvido',resolvido_em:new Date().toISOString(),resolvido_por:r.mecanico_nome,atribuido_mecanico_id:p.atribuido_mecanico_id||S.me||null});pRecalc(p.os_id);save();const os=S.ordens_servico.find(x=>x.id===p.os_id);renderMain(false);if(os?.status==='resolvida')formProximaRevisaoOS(os)}}};
