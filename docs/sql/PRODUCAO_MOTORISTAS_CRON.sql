@@ -1,12 +1,12 @@
 -- OmegaCMMS produção: agendamento semanal da senha de motoristas
 -- Executar SOMENTE após:
--- 1) implantar motoristas-admin com verify_jwt=false;
--- 2) confirmar no Vault os secrets exclusivos de PRODUÇÃO:
---    project_url, publishable_key e omega_motoristas_cron_secret;
--- 3) confirmar que o código da função valida sessão administrativa ou assinatura HMAC.
+-- 1) confirmar que o alinhamento de runtime do projeto de PRODUÇÃO foi aplicado;
+-- 2) implantar motoristas-admin com verify_jwt=false e autenticação interna validada;
+-- 3) executar a ação setup como Marcos para criar omega_motoristas_cron_secret;
+-- 4) confirmar no Vault os secrets exclusivos de PRODUÇÃO: project_url,
+--    publishable_key e omega_motoristas_cron_secret.
 --
--- A chave publishable é pública; o segredo HMAC permanece no Vault e nunca é enviado.
--- Não copiar URLs, chaves, senhas ou valores do ambiente de teste.
+-- Não contém URLs, chaves ou senhas em texto. Não copiar valores do ambiente de teste.
 
 DO $preflight$
 DECLARE
