@@ -1011,12 +1011,11 @@ function info(v){
  const statusContador=(leitura,proxima,faixa)=>proxima==null?'sem':leitura==null?'ok':leitura>=proxima?'venc':faixa!=null&&proxima-leitura<=faixa?'prox':'ok';
  const stKm=statusContador(km,pk,1000),stHs=statusContador(hs,ph,null);
  const stData=d===null?'sem':d<0?'venc':d<=30?'prox':'ok';
- const rank={sem:0,ok:1,prox:2,venc:3},states=[stHs,stData].filter(x=>x!=='sem');
- let st=states.length?states.sort((a,b)=>rank[b]-rank[a])[0]:'sem';
+ let st=stData;
  return{rs,km,hs,u,st,stKm,stHs,stData,pk,ph,pd}
 }
 const ST={sem:['Sem revisões','mu'],ok:['Em dia','ok'],prox:['Revisão próxima','wn'],venc:['Revisão vencida','er']};
-const counterBadges=i=>[['HS','stHs'],['Data','stData']].filter(([,k])=>i[k]!=='sem').map(([n,k])=>`<em class="bd b-${ST[i[k]][1]}">${n}: ${ST[i[k]][0]}</em>`).join('');
+const counterBadges=i=>i.stData!=='sem'?`<em class="bd b-${ST[i.stData][1]}">Data: ${ST[i.stData][0]}</em>`:'';
 const plate=(p,c)=>`<span class="pl ${c||''}"><i>BRASIL</i><b>${esc(p)}</b></span>`;
 let dbold=false;
 let adminUsersCache=[];
