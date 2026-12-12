@@ -2093,7 +2093,16 @@ F.editarProblema=async f=>{
  const patch={...p,categoria:f.categoria.value||null,descricao,atribuido_mecanico_id:f.responsavel.value||null,atualizado_em:new Date().toISOString()};
  if(status==='resolvido'&&p.status!=='resolvido')return $('#ferr').textContent='Para concluir, use Registrar execução e mantenha o histórico do serviço.';
  const btn=f.querySelector('button.pri');if(btn)btn.disabled=true;
- try{const ax=await pSavePhotos(p.os_id,p.id,f.querySelector('[data-pfiles]')?.dataset.pfiles);for(const a of ax)put('anexos',a);for(const box of f.querySelectorAll('input[name="remover_fotos"]:checked')){const a=S.anexos.find(x=>x.id===box.value);if(a){S.anexos=S.anexos.filter(x=>x.id!==a.id);S.q.push({op:'fotoDel',id:a.id,path:a.caminho,actor_id:P.user});delete signedFotoUrls[a.id];delete signedFotoExp[a.id];delete pendUrls[a.id]}}save();if(ax.length||f.querySelectorAll('input[name="remover_fotos"]:checked').length)sync();
+ try{
+  const key=f.querySelector('[data-pfiles]')?.dataset.pfiles,ax=await pSavePhotos(p.os_id,p.id,key);
+  for(const a of ax){
+   const i=S.anexos.findIndex(x=>x.id===a.id);i<0?S.anexos.push(a):S.anexos[i]=a;
+   S.q.push({t:'anexos',op:'up',row:a,actor_id:P.user});
+  }
+  for(const box of f.querySelectorAll('input[name="remover_fotos"]:checked')){
+   const a=S.anexos.find(x=>x.id===box.value);
+   if(a){S.anexos=S.anexos.filter(x=>x.id!==a.id);S.q.push({op:'fotoDel',id:a.id,path:a.caminho,actor_id:P.user});delete signedFotoUrls[a.id];delete signedFotoExp[a.id];delete pendUrls[a.id]}
+  }
  }catch(e){if(btn)btn.disabled=false;return $('#ferr').textContent=MSGFOTO}
  put('os_problemas',patch);pClear();D.close();renderMain(false);toast('Ocorrência atualizada')
 };
