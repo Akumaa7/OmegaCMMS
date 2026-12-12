@@ -461,6 +461,7 @@ html,body,button,input,textarea,select,summary,a,[role="button"],[data-a]{-webki
 .problem-photo-add:hover{background:var(--card);border-color:var(--mu)}
 .problem-photo-add input{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;opacity:0;cursor:pointer}
 .problem-photo-staging{display:grid;gap:7px;margin-top:8px}
+.problem-photo-status{margin:7px 0 0;font-size:12px;line-height:1.4}
 .problem-photo-staging .sr{min-width:0;padding:6px;border:1px solid var(--ln);border-radius:10px}
 .problem-photo-staging .sr img{width:64px;height:64px;border-radius:8px;object-fit:cover}
 .problem-photo-staging .sr input{min-width:0;flex:1}
@@ -912,13 +913,28 @@ async function carregarUrlsFotos(){
 }
 const fotosDe=f=>S.anexos.filter(f).sort((a,b)=>String(a.criado_em).localeCompare(String(b.criado_em)));
 async function shrink(file){
- let bmp=null,src,w,h;
- try{bmp=await createImageBitmap(file,{imageOrientation:'from-image'})}catch(e){}
- if(bmp){src=bmp;w=bmp.width;h=bmp.height}
- else{const u=URL.createObjectURL(file);try{src=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=u});w=src.naturalWidth;h=src.naturalHeight}finally{URL.revokeObjectURL(u)}}
- const k=Math.min(1,MAXPX/Math.max(w,h)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));
- const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(src,0,0,c.width,c.height);if(bmp&&bmp.close)bmp.close();
- const b=await new Promise((ok,no)=>c.toBlob(r=>r?ok(r):no(new Error('toBlob')),'image/jpeg',QUAL));c.width=c.height=0;return b}
+ if(!file||!file.type||!file.type.startsWith('image/'))throw new Error('Arquivo não reconhecido como imagem.');
+ let bmp=null,src=null,w=0,h=0,objectUrl='',canvas=null;
+ try{
+  try{if(typeof createImageBitmap==='function')bmp=await createImageBitmap(file,{imageOrientation:'from-image'})}catch(e){bmp=null}
+  if(bmp){src=bmp;w=bmp.width;h=bmp.height}
+  else{
+   objectUrl=URL.createObjectURL(file);
+   src=await new Promise((ok,no)=>{const i=new Image();i.decoding='async';i.onload=()=>ok(i);i.onerror=()=>no(new Error('Não foi possível ler esta imagem.'));i.src=objectUrl});
+   w=src.naturalWidth;h=src.naturalHeight
+  }
+  if(!w||!h)throw new Error('Imagem sem dimensões válidas.');
+  const k=Math.min(1,MAXPX/Math.max(w,h));
+  canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(w*k));canvas.height=Math.max(1,Math.round(h*k));
+  const ctx=canvas.getContext('2d',{alpha:false});if(!ctx)throw new Error('Não foi possível preparar a imagem.');
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(src,0,0,canvas.width,canvas.height);
+  return await new Promise((ok,no)=>canvas.toBlob(blob=>blob?ok(blob):no(new Error('Não foi possível comprimir a imagem.')),'image/jpeg',QUAL));
+ }finally{
+  try{if(bmp&&bmp.close)bmp.close()}catch(e){}
+  if(objectUrl)URL.revokeObjectURL(objectUrl);
+  if(canvas){canvas.width=0;canvas.height=0}
+ }
+}
 function clearStage(){gen++;prep=0;stage.forEach(s=>URL.revokeObjectURL(s.url));stage=[]}
 const paintBusy=()=>{const b=$('.ib');if(b)b.classList.toggle('busy',prep>0)};
 const rowHtml=s=>`<div class="sr" data-row="${s.id}"><img src="${s.url}" alt=""><input data-leg="${s.id}" maxlength="80" placeholder="O que aparece na foto?" aria-label="Legenda da foto"><button type="button" data-a="rmFoto" data-p="${s.id}" aria-label="Remover foto">×</button></div>`;
@@ -1975,7 +1991,7 @@ function formEditarProblema(p){
  const photoHtml=photos.length?'<div class="problem-existing-photos">'+photos.map(a=>'<label class="problem-existing-photo"><img src="'+esc(fsrc(a))+'" alt="'+esc(a.legenda||'Foto anexada')+'"><span><input type="checkbox" name="remover_fotos" value="'+a.id+'"> Remover</span></label>').join('')+'</div>':'<p class="mu">Nenhuma foto anexada.</p>';
  const cats=S.categorias.map(c=>'<option value="'+c.id+'" '+(c.id===p.categoria?'selected':'')+'>'+esc(c.nome)+'</option>').join('');
  const mecs=S.mecanicos.map(m=>'<option value="'+m.id+'" '+(m.id===p.atribuido_mecanico_id?'selected':'')+'>'+esc(m.nome)+'</option>').join('');
- modal('<form data-f="editarProblema"><input type="hidden" name="id" value="'+p.id+'"><h3>Editar ocorrência</h3><label>Categoria<select name="categoria"><option value="">Outro / não classificado</option>'+cats+'</select></label><label>Descrição da ocorrência<textarea name="descricao" rows="3" maxlength="5000" required>'+esc(p.descricao)+'</textarea></label><label>Responsável<select name="responsavel"><option value="">Sem atribuição</option>'+mecs+'</select></label><section class="detail-block" style="margin:12px 0"><h4>Fotos da ocorrência</h4>'+photoHtml+'<label class="problem-photo-add"><span>＋</span> Adicionar fotos<input type="file" accept="image/*" multiple data-pfiles="'+key+'"></label><div class="problem-photo-staging" data-pstage="'+key+'"></div></section><p class="err" id="ferr"></p><div class="ac"><button type="button" class="btn" data-a="close">Cancelar</button>'+(problemaPodeExcluir(p)?'<button type="button" class="btn dg sm" data-a="excluirProblema" data-p="'+p.id+'">Apagar ocorrência</button>':'')+'<button class="btn pri">Salvar alterações</button></div></form>');
+ modal('<form data-f="editarProblema"><input type="hidden" name="id" value="'+p.id+'"><h3>Editar ocorrência</h3><label>Categoria<select name="categoria"><option value="">Outro / não classificado</option>'+cats+'</select></label><label>Descrição da ocorrência<textarea name="descricao" rows="3" maxlength="5000" required>'+esc(p.descricao)+'</textarea></label><label>Responsável<select name="responsavel"><option value="">Sem atribuição</option>'+mecs+'</select></label><section class="detail-block" style="margin:12px 0"><h4>Fotos da ocorrência</h4>'+photoHtml+'<label class="problem-photo-add"><span>＋</span> Adicionar fotos<input type="file" accept="image/*" multiple data-pfiles="'+key+'"></label><div class="problem-photo-staging" data-pstage="'+key+'"></div><p class="mu problem-photo-status" data-p-photo-status="'+key+'" role="status" aria-live="polite" hidden></p></section><p class="err" id="ferr"></p><div class="ac"><button type="button" class="btn" data-a="close">Cancelar</button>'+(problemaPodeExcluir(p)?'<button type="button" class="btn dg sm" data-a="excluirProblema" data-p="'+p.id+'">Apagar ocorrência</button>':'')+'<button class="btn pri">Salvar alterações</button></div></form>');
 }
 function formPecasProblema(p){
  if(!p)return;
@@ -2087,7 +2103,37 @@ F.comentarioProblema=f=>{
  const c={id:rid(),problema_id:p.id,conteudo,criado_por:P.user,autor_nome:nomeMec()||P.username||'Equipe de manutenção',criado_em:new Date().toISOString()};
  put('os_problema_comentarios',c);D.close();renderMain(false);toast('Comentário registrado')
 };
-document.addEventListener('change',async e=>{const input=e.target;if(!input.matches?.('input[data-pfiles]'))return;const key=input.dataset.pfiles,files=[...(input.files||[])];input.value='';if(!pStages[key])pStages[key]=[];pBusy++;for(const file of files){try{const blob=await shrink(file),s={id:rid(),blob,url:URL.createObjectURL(blob),legenda:''};pStages[key].push(s);const host=D.querySelector('[data-pstage="'+key+'"]');if(host)host.innerHTML=pStages[key].map(x=>'<div class="sr" data-pstage-row="'+x.id+'"><img src="'+x.url+'" alt=""><input data-pleg="'+key+'" data-photo="'+x.id+'" placeholder="Legenda da foto"><button type="button" class="btn sm dg" data-a="rmPStage" data-p="'+key+'" data-photo="'+x.id+'" aria-label="Remover foto">×</button></div>').join('')}catch(e){toast('Uma foto não pôde ser preparada.')}}pBusy=Math.max(0,pBusy-1)});
+async function prepararFotosProblema(input){
+ const key=input.dataset.pfiles,files=[...(input.files||[])];input.value='';
+ if(!files.length||!Object.prototype.hasOwnProperty.call(pStages,key))return;
+ const status=D.querySelector('[data-p-photo-status="'+key+'"]'),show=m=>{if(status){status.textContent=m;status.hidden=!m}};
+ pBusy++;show('Preparando '+files.length+' '+(files.length===1?'foto':'fotos')+'...');
+ let falhas=0;
+ try{
+  for(let i=0;i<files.length;i++){
+   try{
+    const blob=await shrink(files[i]),host=D.open&&pStages[key]?D.querySelector('[data-pstage="'+key+'"]'):null;
+    if(!host)break;
+    const s={id:rid(),blob,url:URL.createObjectURL(blob),legenda:''};pStages[key].push(s);
+    const row=document.createElement('div');row.className='sr';row.dataset.pstageRow=s.id;
+    const img=document.createElement('img');img.src=s.url;img.alt='Prévia da foto';
+    const caption=document.createElement('input');caption.type='text';caption.maxLength=80;caption.dataset.pleg=key;caption.dataset.photo=s.id;caption.placeholder='Legenda da foto';caption.setAttribute('aria-label','Legenda da foto');
+    const remove=document.createElement('button');remove.type='button';remove.className='btn sm dg';remove.dataset.a='rmPStage';remove.dataset.p=key;remove.dataset.photo=s.id;remove.setAttribute('aria-label','Remover foto');remove.textContent='×';
+    row.append(img,caption,remove);host.appendChild(row);
+   }catch(err){falhas++;console.warn('Falha ao preparar foto da ocorrência:',err)}
+   show('Preparando foto '+(i+1)+' de '+files.length+'...');
+  }
+ }finally{
+  pBusy=Math.max(0,pBusy-1);
+  const prontas=(pStages[key]||[]).length;
+  if(D.open&&pStages[key]){
+   const msg=pBusy?'Preparando fotos...':falhas&&prontas?prontas+' foto(s) preparada(s); '+falhas+' não puderam ser lidas.':falhas?'Não foi possível preparar as fotos selecionadas. Tente imagens JPG ou PNG menores.':prontas?prontas+' foto(s) pronta(s). Toque em Salvar alterações para anexá-las.':'';
+   show(msg);
+  }
+ }
+}
+document.addEventListener('change',e=>{const input=e.target;if(input.matches?.('input[data-pfiles]'))prepararFotosProblema(input).catch(err=>{console.error(err);toast('Não foi possível preparar as fotos. Tente novamente.')})});
+
 /* Categoria não cria vínculo de reincidência. */
 document.addEventListener('input',e=>{const k=e.target.dataset.pleg,id=e.target.dataset.photo;if(k&&id){const s=(pStages[k]||[]).find(x=>x.id===id);if(s)s.legenda=e.target.value}});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a="rmPStage"]');if(!b)return;const key=b.dataset.p,id=b.dataset.photo,stage=(pStages[key]||[]),idx=stage.findIndex(x=>x.id===id);if(idx<0)return;URL.revokeObjectURL(stage[idx].url);stage.splice(idx,1);b.closest('[data-pstage-row]')?.remove()});
