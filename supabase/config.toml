@@ -1,10 +1,10 @@
-# Configuração das Edge Functions OmegaCMMS
+# Configuração compartilhada das Edge Functions OmegaCMMS.
+# motoristas-admin valida internamente a sessão administrativa ou a assinatura HMAC do cron.
 [functions.gerenciar-usuarios]
 verify_jwt = true
 
-[functions.motoristas-dados]
-verify_jwt = true
-
-# A função valida internamente JWT de usuário ou secret API key + HMAC.
 [functions.motoristas-admin]
 verify_jwt = false
+
+[functions.motoristas-dados]
+verify_jwt = true
